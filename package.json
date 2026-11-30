@@ -1,0 +1,18 @@
+{
+  "name": "aurora",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first AI-powered bookmark & media manager",
+  "scripts": {
+    "dev": "pnpm --filter @aurora/web dev",
+    "build": "pnpm --filter @aurora/web build",
+    "preview": "pnpm --filter @aurora/web preview",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "clean": "pnpm -r exec rm -rf dist node_modules"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}

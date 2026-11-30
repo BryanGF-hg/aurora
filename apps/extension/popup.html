@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        width: 280px; margin: 0; padding: 14px;
+        background: #171B19; color: #E6E9E7;
+        font-family: system-ui, -apple-system, sans-serif; font-size: 13px;
+      }
+      h1 { font-size: 14px; font-weight: 600; margin: 0 0 10px; color: #A8E6CF; }
+      label { display: block; font-size: 11px; color: #8A918D; margin: 8px 0 3px; }
+      input {
+        width: 100%; box-sizing: border-box; padding: 7px 9px;
+        background: #1F2522; border: 1px solid #2E3633; border-radius: 8px;
+        color: #E6E9E7; font-size: 13px;
+      }
+      input:focus { outline: none; border-color: #A8E6CF; }
+      button {
+        width: 100%; margin-top: 12px; padding: 8px; border: none; border-radius: 8px;
+        background: #A8E6CF; color: #171B19; font-weight: 600; font-size: 13px; cursor: pointer;
+      }
+      button:hover { opacity: 0.9; }
+      .settings { margin-top: 10px; font-size: 11px; color: #8A918D; }
+      .settings a { color: #FF8A3D; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1>Save to Aurora</h1>
+    <label for="title">Title</label>
+    <input id="title" type="text" />
+    <label for="url">URL</label>
+    <input id="url" type="text" />
+    <button id="save">Save to library</button>
+    <p class="settings">App: <a id="appUrl"></a> · <a id="change">change</a></p>
+    <script src="popup.js"></script>
+  </body>
+</html>

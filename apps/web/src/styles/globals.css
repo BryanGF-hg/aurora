@@ -1,0 +1,127 @@
+@import './tokens.css';
+@import './themes.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Base reset ── */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    font-family: var(--aurora-font-primary);
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    color-scheme: dark;
+  }
+
+  [data-theme='light'] html,
+  [data-theme='light'] {
+    color-scheme: light;
+  }
+
+  body {
+    background-color: var(--aurora-bg);
+    color: var(--aurora-text);
+    line-height: 1.5;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
+
+  #root {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Focus ring ── */
+  :focus-visible {
+    outline: 2px solid var(--aurora-primary);
+    outline-offset: 2px;
+    border-radius: var(--aurora-radius-sm);
+  }
+
+  /* ── Selection ── */
+  ::selection {
+    background-color: var(--aurora-primary-muted);
+    color: var(--aurora-primary);
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--aurora-scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--aurora-scrollbar-thumb);
+    border-radius: var(--aurora-radius-full);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--aurora-scrollbar-thumb-hover);
+  }
+
+  /* Firefox scrollbar */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--aurora-scrollbar-thumb) var(--aurora-scrollbar-track);
+  }
+}
+
+/* ── Utility classes ── */
+@layer utilities {
+  .aurora-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .aurora-scrollable {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    min-height: 0;
+  }
+
+  .aurora-no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .aurora-no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .aurora-clickable {
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Keyboard navigation focus ring */
+  .aurora-kbd-focus {
+    outline: 2px solid var(--aurora-primary);
+    outline-offset: -2px;
+    border-radius: var(--aurora-radius-md);
+  }
+
+  /* Clamp text to N lines */
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}

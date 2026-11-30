@@ -1,0 +1,422 @@
+// ═══════════════════════════════════════════════════════════════
+// Aurora — Sidebar (Phase 2: wired to IndexedDB)
+// ═══════════════════════════════════════════════════════════════
+
+import {
+  Bookmark,
+  Tags,
+  Star,
+  Clock,
+  Archive,
+  Trash2,
+  Settings,
+  ChevronRight,
+  ChevronDown,
+  Plus,
+  Pencil,
+  Smile,
+} from 'lucide-react';
+import { useState } from 'react';
+import { useUIStore } from '@/stores/ui-store';
+import { useBookmarkStore } from '@/stores/bookmark-store';
+import { useCollectionStore } from '@/stores/collection-store';
+import { useTagStore } from '@/stores/tag-store';
+import { useSelectionStore } from '@/stores/selection-store';
+import { readDragId, resolveDropIds } from '@/lib/dnd';
+import type { CollectionTreeNode } from '@/database';
+import type { NavigationTarget, Bookmark as BookmarkEntity } from '@/types';
+import type { DragEvent } from 'react';
+import clsx from 'clsx';
+
+// ── Nav item component ───────────────────────────────────────
+interface NavItemProps {
+  id: string;
+  label: string;
+  icon: typeof Bookmark;
+  count?: number;
+  collapsed: boolean;
+  active?: boolean;
+  onClick?: () => void;
+  /** When set, the item accepts dropped bookmarks (ids) */
+  onDropBookmarks?: (ids: string[]) => void;
+}
+
+function NavItem({ label, icon: Icon, count, collapsed, active, onClick, onDropBookmarks }: NavItemProps) {
+  const [dropActive, setDropActive] = useState(false);
+
+  const dndProps = onDropBookmarks
+    ? {
+        onDragOver: (e: DragEvent) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (!dropActive) setDropActive(true);
+        },
+        onDragLeave: () => setDropActive(false),
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          setDropActive(false);
+          const id = readDragId(e);
+          if (id) onDropBookmarks(resolveDropIds(id));
+        },
+      }
+    : {};
+
+  return (
+    <button
+      onClick={onClick}
+      {...dndProps}
+      className={clsx(
+        'w-full flex items-center gap-2 rounded-aurora transition-colors duration-120',
+        'hover:bg-aurora-surface-hover',
+        dropActive && 'ring-1 ring-aurora-primary bg-aurora-primary/10',
+        active
+          ? 'text-aurora-primary bg-aurora-surface-hover'
+          : 'text-aurora-text-secondary hover:text-aurora-text',
+        collapsed ? 'justify-center p-2' : 'px-2 py-1.5',
+      )}
+      title={collapsed ? label : undefined}
+    >
+      <Icon size={collapsed ? 20 : 16} className="shrink-0" />
+      {!collapsed && (
+        <>
+          <span className="flex-1 text-left text-sm aurora-truncate">{label}</span>
+          {count !== undefined && (
+            <span className="text-xs text-aurora-text-muted tabular-nums">{count}</span>
+          )}
+        </>
+      )}
+    </button>
+  );
+}
+
+// ── Collection tree item ─────────────────────────────────────
+function CollectionItem({
+  node,
+  collapsed,
+  depth = 0,
+}: {
+  node: CollectionTreeNode;
+  collapsed: boolean;
+  depth?: number;
+}) {
+  const navigateTo = useBookmarkStore((s) => s.navigateTo);
+  const updateBookmark = useBookmarkStore((s) => s.updateBookmark);
+  const toggleExpand = useCollectionStore((s) => s.toggleExpand);
+  const updateCollection = useCollectionStore((s) => s.updateCollection);
+  const currentNav = useBookmarkStore((s) => s.currentNav);
+  const deselectAll = useSelectionStore((s) => s.deselectAll);
+  const hasChildren = node.children.length > 0;
+  const [dropActive, setDropActive] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+
+  const handleRename = async () => {
+    setMenuPos(null);
+    const name = prompt('Rename collection:', node.name);
+    if (name?.trim() && name.trim() !== node.name) await updateCollection(node.id, { name: name.trim() });
+  };
+  const handleIcon = async () => {
+    setMenuPos(null);
+    const icon = prompt('New icon (emoji):', node.icon);
+    if (icon?.trim()) await updateCollection(node.id, { icon: icon.trim() });
+  };
+  const handleDelete = async () => {
+    setMenuPos(null);
+    if (!confirm(`Delete "${node.name}"? Bookmarks inside are kept and moved to Unsorted.`)) return;
+    const { collectionRepository, bookmarkRepository } = await import('@/database');
+    const ids = await collectionRepository.getDescendantIds(node.id); // node + nested
+    // Reassign every bookmark in the subtree to Unsorted
+    const affected = await bookmarkRepository.getFiltered({ collectionIds: ids });
+    for (const b of affected) await bookmarkRepository.update({ id: b.id, collectionId: null });
+    // Remove the subtree collections (children first), then refresh
+    for (const id of ids.reverse()) await collectionRepository.delete(id);
+    await Promise.all([
+      useCollectionStore.getState().loadCollections(),
+      useBookmarkStore.getState().loadBookmarks(),
+    ]);
+  };
+
+  const isActive =
+    currentNav.type === 'collection' && currentNav.id === node.id;
+
+  const handleDrop = async (e: DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropActive(false);
+    const id = readDragId(e);
+    if (!id) return;
+    const ids = resolveDropIds(id);
+    for (const bid of ids) {
+      await updateBookmark(bid, { collectionId: node.id });
+    }
+    deselectAll();
+  };
+
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        setDropActive(true);
+      }}
+      onDrop={handleDrop}
+      className={dropActive ? 'rounded-aurora ring-1 ring-aurora-primary bg-aurora-primary/10' : undefined}
+    >
+      <button
+        className={clsx(
+          'w-full flex items-center gap-2 rounded-aurora transition-colors duration-120',
+          'hover:bg-aurora-surface-hover',
+          dropActive && 'ring-1 ring-aurora-primary bg-aurora-primary/10',
+          isActive
+            ? 'text-aurora-primary bg-aurora-surface-hover'
+            : 'text-aurora-text-secondary hover:text-aurora-text',
+          collapsed ? 'justify-center p-2' : 'px-2 py-1.5',
+        )}
+        style={{ paddingLeft: collapsed ? undefined : `${8 + depth * 16}px` }}
+        title={collapsed ? node.name : undefined}
+        onClick={() => navigateTo({ type: 'collection', id: node.id })}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setMenuPos({ x: e.clientX, y: e.clientY });
+        }}
+      >
+        {hasChildren && !collapsed && (
+          <span
+            className="w-4 h-4 flex items-center justify-center text-aurora-text-muted"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleExpand(node.id);
+            }}
+          >
+            {node.isExpanded ? (
+              <ChevronDown size={12} />
+            ) : (
+              <ChevronRight size={12} />
+            )}
+          </span>
+        )}
+        <span className="text-base shrink-0">{node.icon}</span>
+        {!collapsed && (
+          <>
+            <span className="flex-1 text-left text-sm aurora-truncate">
+              {node.name}
+            </span>
+            <span className="text-xs text-aurora-text-muted tabular-nums">
+              {node.itemCount}
+            </span>
+          </>
+        )}
+      </button>
+      {menuPos && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setMenuPos(null)} onContextMenu={(e) => { e.preventDefault(); setMenuPos(null); }} />
+          <div
+            className="fixed z-50 min-w-[160px] py-1 rounded-lg border shadow-xl"
+            style={{ left: menuPos.x, top: menuPos.y, backgroundColor: 'var(--aurora-surface)', borderColor: 'var(--aurora-border)' }}
+          >
+            <button className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-text-secondary hover:bg-aurora-surface-hover hover:text-aurora-text text-left" onClick={handleRename}>
+              <Pencil size={13} /> Rename
+            </button>
+            <button className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-text-secondary hover:bg-aurora-surface-hover hover:text-aurora-text text-left" onClick={handleIcon}>
+              <Smile size={13} /> Change icon
+            </button>
+            <button className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-danger hover:bg-aurora-danger/10 text-left" onClick={handleDelete}>
+              <Trash2 size={13} /> Delete
+            </button>
+          </div>
+        </>
+      )}
+      {hasChildren && node.isExpanded && !collapsed && (
+        <div>
+          {node.children.map((child) => (
+            <CollectionItem
+              key={child.id}
+              node={child}
+              collapsed={false}
+              depth={depth + 1}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main sidebar ─────────────────────────────────────────────
+export function Sidebar() {
+  const { sidebarState } = useUIStore();
+  const collapsed = sidebarState === 'collapsed';
+
+  const { currentNav, navigateTo, totalCount, unsortedCount, favoritesCount, trashedCount, updateBookmark, moveToTrash } =
+    useBookmarkStore();
+  const { tree: collectionTree, createCollection } = useCollectionStore();
+  const { tags } = useTagStore();
+  const deselectAll = useSelectionStore((s) => s.deselectAll);
+  const [collectionsOpen, setCollectionsOpen] = useState(true);
+  const [tagsOpen, setTagsOpen] = useState(true);
+
+  const isNavActive = (type: NavigationTarget['type']) => currentNav.type === type;
+
+  const handleNewCollection = async () => {
+    const name = prompt('New collection name:');
+    if (!name?.trim()) return;
+    const col = await createCollection({ name: name.trim() } as Parameters<typeof createCollection>[0]);
+    navigateTo({ type: 'collection', id: col.id });
+  };
+
+  const applyToIds = async (ids: string[], changes: Partial<BookmarkEntity>) => {
+    for (const id of ids) await updateBookmark(id, changes);
+    deselectAll();
+  };
+
+  return (
+    <aside
+      className={clsx(
+        'fixed top-[48px] left-0 bottom-0 flex-col border-r transition-all duration-180',
+        'hidden md:flex aurora-scrollable',
+        collapsed ? 'w-[56px]' : 'w-[260px]',
+      )}
+      style={{
+        backgroundColor: 'var(--aurora-sidebar)',
+        borderColor: 'var(--aurora-border)',
+        zIndex: 'var(--aurora-z-sidebar)',
+      }}
+    >
+      {/* Main nav */}
+      <nav className="flex-1 min-h-0 py-2 px-1.5 space-y-0.5 aurora-scrollable">
+        {/* Quick links */}
+        <div className="space-y-0.5">
+          <NavItem
+            id="all" label="All bookmarks" icon={Bookmark}
+            count={totalCount} collapsed={collapsed}
+            active={isNavActive('all')}
+            onClick={() => navigateTo({ type: 'all' })}
+          />
+          <NavItem
+            id="unsorted" label="Unsorted" icon={Clock}
+            count={unsortedCount} collapsed={collapsed}
+            active={isNavActive('unsorted')}
+            onClick={() => navigateTo({ type: 'unsorted' })}
+            onDropBookmarks={(ids) => applyToIds(ids, { collectionId: null })}
+          />
+          <NavItem
+            id="favorites" label="Favorites" icon={Star}
+            count={favoritesCount} collapsed={collapsed}
+            active={isNavActive('favorites')}
+            onClick={() => navigateTo({ type: 'favorites' })}
+            onDropBookmarks={(ids) => applyToIds(ids, { isFavorite: true })}
+          />
+        </div>
+
+        {/* Collections divider */}
+        <div className="pt-3 pb-1">
+          {!collapsed && (
+            <div className="flex items-center justify-between px-2">
+              <button
+                type="button"
+                className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted hover:text-aurora-text"
+                onClick={() => setCollectionsOpen((open) => !open)}
+                aria-expanded={collectionsOpen}
+              >
+                Collections
+              </button>
+              <button
+                className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
+                aria-label="New collection"
+                onClick={handleNewCollection}
+              >
+                <Plus size={14} className="text-aurora-text-muted" />
+              </button>
+            </div>
+          )}
+          {collapsed && <div className="w-8 h-px mx-auto bg-aurora-border" />}
+        </div>
+
+        {/* Collections tree */}
+        <div className="space-y-0.5">
+          {collectionsOpen && (
+          collectionTree.length > 0 ? (
+            collectionTree.map((node) => (
+              <CollectionItem key={node.id} node={node} collapsed={collapsed} />
+            ))
+          ) : (
+            !collapsed && (
+              <p className="px-3 py-2 text-xs text-aurora-text-muted">
+                No collections yet
+              </p>
+            )
+          )
+          )}
+        </div>
+
+        {/* Tags section */}
+        <div className="pt-3 pb-1">
+          {!collapsed && (
+            <div className="flex items-center justify-between px-2">
+              <button
+                type="button"
+                className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted hover:text-aurora-text"
+                onClick={() => setTagsOpen((open) => !open)}
+                aria-expanded={tagsOpen}
+              >
+                Tags
+              </button>
+              <button
+                className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
+                aria-label="Manage tags"
+                onClick={() => window.dispatchEvent(new CustomEvent('aurora:open-tags'))}
+              >
+                <Tags size={14} className="text-aurora-text-muted" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Tags cloud */}
+        {!collapsed && tagsOpen && (
+          <div className="flex flex-wrap gap-1 px-2">
+            {tags.slice(0, 12).map((tag) => (
+              <button
+                key={tag.id}
+                className={clsx(
+                  'text-xs px-2 py-0.5 rounded-full cursor-pointer transition-colors duration-120 hover:opacity-80',
+                  currentNav.type === 'tag' && currentNav.id === tag.id && 'ring-1 ring-aurora-primary',
+                )}
+                style={{
+                  backgroundColor: tag.color + '22',
+                  color: tag.color,
+                }}
+                onClick={() => navigateTo({ type: 'tag', id: tag.id })}
+              >
+                {tag.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </nav>
+
+      {/* Bottom nav */}
+      <div
+        className="border-t py-2 px-1.5 space-y-0.5"
+        style={{ borderColor: 'var(--aurora-border)' }}
+      >
+        <NavItem
+          id="archive" label="Archive" icon={Archive}
+          collapsed={collapsed} active={isNavActive('archived')}
+          onClick={() => navigateTo({ type: 'archived' })}
+        />
+        <NavItem
+          id="trash" label="Trash" icon={Trash2}
+          count={trashedCount > 0 ? trashedCount : undefined}
+          collapsed={collapsed} active={isNavActive('trash')}
+          onClick={() => navigateTo({ type: 'trash' })}
+          onDropBookmarks={async (ids) => { for (const id of ids) await moveToTrash(id); deselectAll(); }}
+        />
+        <NavItem
+          id="settings" label="Settings" icon={Settings}
+          collapsed={collapsed}
+          onClick={() => window.dispatchEvent(new CustomEvent('aurora:open-settings'))}
+        />
+      </div>
+    </aside>
+  );
+}

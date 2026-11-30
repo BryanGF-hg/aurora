@@ -1,0 +1,66 @@
+/* ============================================
+   AURORA — Design Tokens
+   Local-first bookmark & media manager
+   ============================================ */
+
+:root {
+  /* ── Typography ── */
+  --aurora-font-primary: 'Inter', system-ui, -apple-system, sans-serif;
+  --aurora-font-mono: 'Victor Mono', 'JetBrains Mono', 'Fira Code', monospace;
+  --aurora-font-size-xs: 0.6875rem;    /* 11px */
+  --aurora-font-size-sm: 0.75rem;      /* 12px */
+  --aurora-font-size-base: 0.875rem;   /* 14px */
+  --aurora-font-size-md: 1rem;         /* 16px */
+  --aurora-font-size-lg: 1.125rem;     /* 18px */
+  --aurora-font-size-xl: 1.5rem;       /* 24px */
+
+  /* ── Spacing scale ── */
+  --aurora-space-1: 4px;
+  --aurora-space-2: 8px;
+  --aurora-space-3: 12px;
+  --aurora-space-4: 16px;
+  --aurora-space-5: 20px;
+  --aurora-space-6: 24px;
+  --aurora-space-8: 32px;
+  --aurora-space-10: 40px;
+
+  /* ── Borders ── */
+  --aurora-radius-sm: 4px;
+  --aurora-radius-md: 6px;
+  --aurora-radius-lg: 8px;
+  --aurora-radius-xl: 12px;
+  --aurora-radius-full: 9999px;
+  --aurora-border-width: 1px;
+
+  /* ── Transitions ── */
+  --aurora-transition-fast: 120ms ease-out;
+  --aurora-transition-normal: 180ms ease-out;
+  --aurora-transition-slow: 250ms ease-out;
+
+  /* ── Layout ── */
+  --aurora-topbar-height: 48px;
+  --aurora-sidebar-width-expanded: 260px;
+  --aurora-sidebar-width-collapsed: 56px;
+  --aurora-mobile-nav-height: 56px;
+  --aurora-inspector-width: 320px;
+
+  /* ── Z-index scale ── */
+  --aurora-z-sidebar: 30;
+  --aurora-z-topbar: 40;
+  --aurora-z-overlay: 50;
+  --aurora-z-modal: 60;
+  --aurora-z-command-palette: 70;
+  --aurora-z-toast: 80;
+
+  /* ── Breakpoints (reference only, used in Tailwind) ── */
+  /* sm: 640px, md: 768px, lg: 1024px, xl: 1280px */
+}
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --aurora-transition-fast: 0ms;
+    --aurora-transition-normal: 0ms;
+    --aurora-transition-slow: 0ms;
+  }
+}

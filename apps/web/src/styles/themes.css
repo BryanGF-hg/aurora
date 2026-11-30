@@ -1,0 +1,75 @@
+/* ============================================
+   AURORA — Theme Definitions
+   Dark-first, OLED-friendly
+   ============================================ */
+
+/* ── Dark Theme (default) ── */
+:root,
+[data-theme='dark'] {
+  --aurora-bg: #171B19;
+  --aurora-sidebar: #202522;
+  --aurora-surface: #272E29;
+  --aurora-surface-hover: #2F3832;
+  --aurora-surface-active: #374039;
+  --aurora-border: #3B443D;
+  --aurora-border-strong: #4A5549;
+  --aurora-primary: #A8E6CF;
+  --aurora-primary-hover: #8DDBB7;
+  --aurora-primary-muted: rgba(168, 230, 207, 0.15);
+  --aurora-secondary: #3E7C6B;
+  --aurora-accent: #FF8A3D;
+  --aurora-accent-hover: #FF7A24;
+  --aurora-accent-muted: rgba(255, 138, 61, 0.15);
+  --aurora-warning: #F2C14E;
+  --aurora-warning-muted: rgba(242, 193, 78, 0.15);
+  --aurora-danger: #E47777;
+  --aurora-danger-muted: rgba(228, 119, 119, 0.15);
+  --aurora-success: #6BCB77;
+  --aurora-success-muted: rgba(107, 203, 119, 0.15);
+  --aurora-text: #E7ECE8;
+  --aurora-text-secondary: #B4BDB6;
+  --aurora-text-muted: #A0AAA2;
+  --aurora-text-disabled: #6B756D;
+  --aurora-overlay: rgba(0, 0, 0, 0.6);
+  --aurora-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --aurora-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --aurora-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --aurora-scrollbar-track: #202522;
+  --aurora-scrollbar-thumb: #3B443D;
+  --aurora-scrollbar-thumb-hover: #4A5549;
+}
+
+/* ── Light Theme ── */
+[data-theme='light'] {
+  --aurora-bg: #F5F7F6;
+  --aurora-sidebar: #EAEDEB;
+  --aurora-surface: #FFFFFF;
+  --aurora-surface-hover: #F0F2F1;
+  --aurora-surface-active: #E5E8E6;
+  --aurora-border: #D4D9D6;
+  --aurora-border-strong: #B8BFB9;
+  --aurora-primary: #2A8C6A;
+  --aurora-primary-hover: #237A5B;
+  --aurora-primary-muted: rgba(42, 140, 106, 0.1);
+  --aurora-secondary: #3E7C6B;
+  --aurora-accent: #E06D20;
+  --aurora-accent-hover: #CC5F16;
+  --aurora-accent-muted: rgba(224, 109, 32, 0.1);
+  --aurora-warning: #C69A1E;
+  --aurora-warning-muted: rgba(198, 154, 30, 0.1);
+  --aurora-danger: #C54040;
+  --aurora-danger-muted: rgba(197, 64, 64, 0.1);
+  --aurora-success: #2E8B57;
+  --aurora-success-muted: rgba(46, 139, 87, 0.1);
+  --aurora-text: #1A1E1B;
+  --aurora-text-secondary: #4A524C;
+  --aurora-text-muted: #6B756D;
+  --aurora-text-disabled: #A0AAA2;
+  --aurora-overlay: rgba(0, 0, 0, 0.4);
+  --aurora-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --aurora-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --aurora-shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --aurora-scrollbar-track: #EAEDEB;
+  --aurora-scrollbar-thumb: #D4D9D6;
+  --aurora-scrollbar-thumb-hover: #B8BFB9;
+}
