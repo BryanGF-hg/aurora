@@ -7,3 +7,10 @@ dist/
 .vite/
 *.tsbuildinfo
 server-data/
+package-lock.json
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
