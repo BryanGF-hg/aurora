@@ -4,6 +4,7 @@ import {
   Plus,
   Search,
   Settings,
+  Menu,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useState } from 'react';
@@ -11,19 +12,19 @@ import { useUIStore } from '@/stores/ui-store';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 
 const tabs = [
-  { id: 'add', label: 'Capture', icon: Plus },
+  { id: 'menu', label: 'Menu', icon: Menu },
   { id: 'home', label: 'Home', icon: Bookmark },
+  { id: 'add', label: 'Capture', icon: Plus },
   { id: 'collections', label: 'Collections', icon: FolderOpen },
   { id: 'search', label: 'Search', icon: Search },
-  { id: 'settings', label: 'Settings', icon: Settings },
 ] as const;
 
 export function MobileNavigation() {
   const [activeTab, setActiveTab] = useState('home');
-  const { setCommandPaletteOpen, setMobileMenuOpen } = useUIStore();
+  const { setCommandPaletteOpen, setMobileMenuOpen, setMobileView } = useUIStore();
   const navigateTo = useBookmarkStore((s) => s.navigateTo);
 
-  const handleTab = (id: string, isAction?: boolean) => {
+  const handleTab = (id: string) => {
     switch (id) {
       case 'home':
         setActiveTab('home');
@@ -31,6 +32,9 @@ export function MobileNavigation() {
         break;
       case 'collections':
         setActiveTab('collections');
+        setMobileView('collections');
+        break;
+      case 'menu':
         setMobileMenuOpen(true);
         break;
       case 'add':
@@ -39,11 +43,8 @@ export function MobileNavigation() {
       case 'search':
         setCommandPaletteOpen(true);
         break;
-      case 'settings':
-        window.dispatchEvent(new CustomEvent('aurora:open-settings'));
-        break;
       default:
-        if (!isAction) setActiveTab(id);
+        break;
     }
   };
 

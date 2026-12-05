@@ -7,6 +7,7 @@ import { Topbar } from '@/components/layout/Topbar';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { MobileDrawer } from '@/components/layout/MobileDrawer';
 import { MobileNavigation } from '@/components/layout/MobileNavigation';
+import { MobileCollectionsView } from '@/components/layout/MobileCollectionsView';
 import { FocusModeOverlay } from '@/components/layout/FocusMode';
 import { ContentArea } from '@/components/content/ContentArea';
 import { CommandPalette } from '@/components/search/CommandPalette';
@@ -38,6 +39,7 @@ import {
   Trash,
   ScanText,
   Loader2,
+  Settings,
 } from 'lucide-react';
 import type { HighlightColor } from '@/types';
 import { extractText, canRunOcr, type OcrProgress } from '@/lib/ocr';
@@ -132,9 +134,16 @@ function Inspector() {
     }
   };
 
-  return (
-    <div className="flex-1 aurora-scrollable p-4 space-y-4">
-      {/* Header */}
+  // ── Read inspector section config from settings ──
+  const inspectorSections = useSettingsStore((s) => s.settings.inspectorSections);
+  const visibleSections = [...inspectorSections]
+    .filter((s) => s.visible)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const isSectionVisible = (id: string) => visibleSections.some((s) => s.id === id);
+
+  // ── Section renderers ──
+  const sectionRenderers: Record<string, () => React.ReactNode> = {
+    header: () => (
       <div className="flex items-start gap-3">
         <span className="text-2xl">{selectedBookmark.favicon}</span>
         <div className="flex-1 min-w-0">
@@ -159,16 +168,17 @@ function Inspector() {
           <X size={14} className="text-aurora-text-muted" />
         </button>
       </div>
+    ),
 
-      {/* Description */}
-      {selectedBookmark.description && (
+    description: () =>
+      selectedBookmark.description ? (
         <p className="text-xs text-aurora-text-secondary leading-relaxed">
           {selectedBookmark.description}
         </p>
-      )}
+      ) : null,
 
-      {/* Tags */}
-      {tags.length > 0 && (
+    tags: () =>
+      tags.length > 0 ? (
         <div>
           <div className="flex items-center gap-1.5 mb-2">
             <Tag size={12} className="text-aurora-text-muted" />
@@ -191,9 +201,9 @@ function Inspector() {
             ))}
           </div>
         </div>
-      )}
+      ) : null,
 
-      {/* Highlights */}
+    highlights: () => (
       <div>
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-1.5">
@@ -253,9 +263,25 @@ function Inspector() {
           </p>
         )}
       </div>
+    ),
 
-      {/* OCR — extract text from image covers */}
-      {ocrEligible && (
+    notes: () =>
+      selectedBookmark.note ? (
+        <div>
+          <div className="flex items-center gap-1.5 mb-2">
+            <Pencil size={12} className="text-aurora-text-muted" />
+            <span className="text-xs font-medium text-aurora-text-muted uppercase tracking-wider">
+              Notes
+            </span>
+          </div>
+          <p className="text-xs text-aurora-text-secondary leading-relaxed whitespace-pre-wrap">
+            {selectedBookmark.note}
+          </p>
+        </div>
+      ) : null,
+
+    ocr: () =>
+      ocrEligible ? (
         <div>
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-1.5">
@@ -297,9 +323,9 @@ function Inspector() {
             )
           )}
         </div>
-      )}
+      ) : null,
 
-      {/* Metadata */}
+    metadata: () => (
       <div
         className="space-y-2 pt-2 border-t"
         style={{ borderColor: 'var(--aurora-border)' }}
@@ -313,8 +339,21 @@ function Inspector() {
           <span>{selectedBookmark.visitCount} visits</span>
         </div>
       </div>
+    ),
+  };
 
-      {/* Actions */}
+  return (
+    <div className="flex-1 aurora-scrollable p-4 space-y-4">
+      {/* Render sections in configured order, skipping hidden ones */}
+      {visibleSections.map((section) => {
+        const renderer = sectionRenderers[section.id];
+        if (!renderer) return null;
+        const content = renderer();
+        if (!content) return null;
+        return <div key={section.id}>{content}</div>;
+      })}
+
+      {/* Actions — always visible at the bottom */}
       <div className="flex gap-2 pt-2">
         <button
           className={clsx(
@@ -460,14 +499,28 @@ function MobileSidebarContent() {
             Collections
           </p>
           {collections.filter((c) => !c.parentId).map((c) => (
-            <button
-              key={c.id}
-              onClick={() => go({ type: 'collection', id: c.id })}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-aurora text-sm text-aurora-text-secondary hover:text-aurora-text hover:bg-aurora-surface-hover transition-colors"
-            >
-              <span className="text-base shrink-0">{c.icon}</span>
-              <span className="flex-1 text-left aurora-truncate">{c.name}</span>
-            </button>
+            <div key={c.id}>
+              <button
+                onClick={() => go({ type: 'collection', id: c.id })}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-aurora text-sm text-aurora-text-secondary hover:text-aurora-text hover:bg-aurora-surface-hover transition-colors"
+              >
+                <span className="text-base shrink-0">{c.icon}</span>
+                <span className="flex-1 text-left aurora-truncate">{c.name}</span>
+              </button>
+              {/* Nested children */}
+              {collections
+                .filter((child) => child.parentId === c.id)
+                .map((child) => (
+                  <button
+                    key={child.id}
+                    onClick={() => go({ type: 'collection', id: child.id })}
+                    className="w-full flex items-center gap-2 pl-8 pr-3 py-1.5 rounded-aurora text-sm text-aurora-text-muted hover:text-aurora-text hover:bg-aurora-surface-hover transition-colors"
+                  >
+                    <span className="text-sm shrink-0">{child.icon}</span>
+                    <span className="flex-1 text-left aurora-truncate">{child.name}</span>
+                  </button>
+                ))}
+            </div>
           ))}
         </div>
       )}
@@ -491,13 +544,27 @@ function MobileSidebarContent() {
           </div>
         </div>
       )}
+
+      {/* Settings link */}
+      <div className="pt-3 mt-1 border-t" style={{ borderColor: 'var(--aurora-border)' }}>
+        <button
+          onClick={() => {
+            setMobileMenuOpen(false);
+            window.dispatchEvent(new CustomEvent('aurora:open-settings'));
+          }}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-aurora text-sm text-aurora-text-secondary hover:text-aurora-text hover:bg-aurora-surface-hover transition-colors"
+        >
+          <Settings size={16} className="shrink-0" />
+          <span className="flex-1 text-left">Settings</span>
+        </button>
+      </div>
     </nav>
   );
 }
 
 // ── App shell ───────────────────────────────────────────────
 export function AppShell() {
-  const { sidebarState, inspectorOpen, commandPaletteOpen, setCommandPaletteOpen } = useUIStore();
+  const { sidebarState, inspectorOpen, commandPaletteOpen, setCommandPaletteOpen, mobileView, setMobileView } = useUIStore();
   const setTheme = useUIStore((s) => s.setTheme);
   const { bookmarks } = useBookmarkStore();
   const theme = useSettingsStore((s) => s.settings.theme);
@@ -612,6 +679,9 @@ export function AppShell() {
       {!focusMode && <MobileInspector />}
 
       {!focusMode && <MobileNavigation />}
+
+      {/* Mobile fullscreen collections view */}
+      {mobileView === 'collections' && <MobileCollectionsView />}
 
       {/* Focus mode exit overlay */}
       <FocusModeOverlay />

@@ -15,6 +15,8 @@ interface CollectionState {
   createCollection: (input: CreateInput<Collection>) => Promise<Collection>;
   updateCollection: (id: string, changes: Partial<Collection>) => Promise<void>;
   deleteCollection: (id: string) => Promise<void>;
+  reorderCollections: (updates: Map<string, number>) => Promise<void>;
+  reparentCollection: (id: string, newParentId: string | null) => Promise<void>;
   toggleExpand: (id: string) => Promise<void>;
   togglePin: (id: string) => Promise<void>;
 }
@@ -46,6 +48,16 @@ export const useCollectionStore = create<CollectionState>((set, get) => ({
 
   deleteCollection: async (id) => {
     await collectionRepository.delete(id);
+    await get().loadCollections();
+  },
+
+  reorderCollections: async (updates: Map<string, number>) => {
+    await collectionRepository.bulkReorder(updates);
+    await get().loadCollections();
+  },
+
+  reparentCollection: async (id: string, newParentId: string | null) => {
+    await collectionRepository.reparent(id, newParentId);
     await get().loadCollections();
   },
 

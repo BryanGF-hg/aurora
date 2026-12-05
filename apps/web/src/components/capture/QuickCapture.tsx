@@ -15,6 +15,7 @@ import { useCollectionStore } from '@/stores/collection-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { fetchMetadata } from '@/lib/sync-client';
 import { parseRule34Id, getPost } from '@/lib/booru-client';
+import { googleFavicon, richThumb } from '@/lib/preview';
 
 /** Guaranteed preview image for a domain (favicon service). Real og:image
  *  is fetched from the sync server when one is configured. */
@@ -135,10 +136,10 @@ export function QuickCapture() {
         return;
       }
 
-      // Preview-image metadata: a favicon always, and the page's real
-      // og:image / title / description when a sync server is available
-      // to fetch them (browsers can't scrape cross-origin pages directly).
-      let coverUrl = faviconCover(domain);
+      // Preview-image metadata: Google favicon (local-first), and the
+      // page's real og:image / title / description when a sync server is
+      // available (browsers can't scrape cross-origin pages directly).
+      let coverUrl = domain ? googleFavicon(domain, 128) : richThumb('', trimmedTitle || 'Note');
       let metaTitle = '';
       let metaDescription = '';
       const { settings } = useSettingsStore.getState();
@@ -149,7 +150,7 @@ export function QuickCapture() {
           metaTitle = meta.title ?? '';
           metaDescription = meta.description ?? '';
         } catch {
-          /* best-effort — keep favicon cover */
+          /* best-effort — keep favicon/richThumb cover */
         }
       }
 

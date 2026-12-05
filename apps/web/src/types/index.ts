@@ -174,6 +174,9 @@ export interface AppSettings {
 
   // Language
   locale: string;  // e.g. 'en', 'es'
+
+  // Inspector panel customization
+  inspectorSections: InspectorSectionConfig[];
 }
 
 // ── Action buttons (configurable toolbar) ──────────────────
@@ -200,6 +203,33 @@ export const ALL_BOOKMARK_ACTIONS: { id: BookmarkAction; label: string; icon: st
   { id: 'tags', label: 'Tags', icon: 'Tags' },
   { id: 'edit', label: 'Edit', icon: 'Pencil' },
   { id: 'delete', label: 'Delete', icon: 'Trash2' },
+];
+
+// ── Inspector panel sections (right panel customization) ───
+export type InspectorSectionId =
+  | 'header'
+  | 'description'
+  | 'tags'
+  | 'highlights'
+  | 'notes'
+  | 'ocr'
+  | 'metadata';
+
+export interface InspectorSectionConfig {
+  id: InspectorSectionId;
+  label: string;
+  visible: boolean;
+  sortOrder: number;
+}
+
+export const DEFAULT_INSPECTOR_SECTIONS: InspectorSectionConfig[] = [
+  { id: 'header', label: 'Header', visible: true, sortOrder: 0 },
+  { id: 'description', label: 'Description', visible: true, sortOrder: 1 },
+  { id: 'tags', label: 'Tags', visible: true, sortOrder: 2 },
+  { id: 'highlights', label: 'Highlights', visible: true, sortOrder: 3 },
+  { id: 'notes', label: 'Notes', visible: true, sortOrder: 4 },
+  { id: 'ocr', label: 'OCR Text', visible: true, sortOrder: 5 },
+  { id: 'metadata', label: 'Metadata', visible: true, sortOrder: 6 },
 ];
 
 // ── Keyboard shortcut binding ──────────────────────────────
@@ -296,6 +326,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   account: null,
   focusMode: false,
   locale: 'en',
+  inspectorSections: DEFAULT_INSPECTOR_SECTIONS,
 };
 
 // ── Navigation context ───────────────────────────────────────

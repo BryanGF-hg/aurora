@@ -42,6 +42,8 @@ interface BookmarkState {
   moveToTrash: (id: string) => Promise<void>;
   restoreFromTrash: (id: string) => Promise<void>;
   emptyTrash: () => Promise<void>;
+  reorderBookmarks: (updates: Map<string, number>) => Promise<void>;
+  moveToCollection: (ids: string[], collectionId: string | null) => Promise<void>;
   refreshCounts: () => Promise<void>;
 }
 
@@ -167,6 +169,25 @@ export const useBookmarkStore = create<BookmarkState>((set, get) => ({
     if (get().currentNav.type === 'trash') {
       set({ bookmarks: [] });
     }
+    get().refreshCounts();
+  },
+
+  reorderBookmarks: async (updates: Map<string, number>) => {
+    await bookmarkRepository.bulkReorder(updates);
+    // Optimistic: apply locally
+    set((state) => {
+      const next = state.bookmarks.map((b) => {
+        const newOrder = updates.get(b.id);
+        return newOrder !== undefined ? { ...b, sortOrder: newOrder } : b;
+      });
+      next.sort((a, b) => a.sortOrder - b.sortOrder);
+      return { bookmarks: next };
+    });
+  },
+
+  moveToCollection: async (ids: string[], collectionId: string | null) => {
+    await bookmarkRepository.moveToCollection(ids, collectionId);
+    await get().loadBookmarks();
     get().refreshCounts();
   },
 

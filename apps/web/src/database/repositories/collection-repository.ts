@@ -53,7 +53,7 @@ export class CollectionRepository
       .or('parentId')
       .equals(null as unknown as string)
       .sortBy('sortOrder')
-      .then(() =>
+      .then((results) =>
         // Fallback: also include items where parentId is literally null
         this.table
           .filter((c) => c.parentId === null || c.parentId === '')
@@ -137,6 +137,20 @@ export class CollectionRepository
 
   async reorder(id: string, newSortOrder: number): Promise<void> {
     await this.update({ id, sortOrder: newSortOrder });
+  }
+
+  /** Batch-update sortOrder for multiple collections (used by DnD reorder). */
+  async bulkReorder(updates: Map<string, number>): Promise<void> {
+    await db.transaction('rw', this.table, async () => {
+      for (const [id, sortOrder] of updates) {
+        await this.table.update(id, { sortOrder, updatedAt: Date.now() });
+      }
+    });
+  }
+
+  /** Re-parent a collection (move it under a different parent). */
+  async reparent(id: string, newParentId: string | null): Promise<void> {
+    await this.update({ id, parentId: newParentId });
   }
 
   async updateItemCount(id: string, delta: number): Promise<void> {

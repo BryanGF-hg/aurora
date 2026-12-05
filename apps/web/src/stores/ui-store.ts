@@ -8,8 +8,6 @@ export type ViewMode = 'list' | 'cards' | 'headlines' | 'moodboard' | 'eagle-eye
 // ── Persisted view mode ──────────────────────────────────────
 const VIEW_MODE_KEY = 'aurora-view-mode';
 const VIEW_MODES: ViewMode[] = ['list', 'cards', 'headlines', 'moodboard', 'eagle-eye'];
-const SIDEBAR_STATE_KEY = 'aurora-sidebar-state';
-const SIDEBAR_STATES: SidebarState[] = ['expanded', 'collapsed', 'hidden'];
 
 function loadViewMode(): ViewMode {
   try {
@@ -19,24 +17,6 @@ function loadViewMode(): ViewMode {
     /* localStorage unavailable */
   }
   return 'cards';
-}
-
-export function hasStoredViewMode(): boolean {
-  try { return localStorage.getItem(VIEW_MODE_KEY) !== null; } catch { return false; }
-}
-
-function loadSidebarState(): SidebarState {
-  try {
-    const stored = localStorage.getItem(SIDEBAR_STATE_KEY);
-    if (stored && SIDEBAR_STATES.includes(stored as SidebarState)) return stored as SidebarState;
-  } catch {
-    /* localStorage unavailable */
-  }
-  return 'expanded';
-}
-
-export function hasStoredSidebarState(): boolean {
-  try { return localStorage.getItem(SIDEBAR_STATE_KEY) !== null; } catch { return false; }
 }
 
 interface UIState {
@@ -65,6 +45,8 @@ interface UIState {
   // Mobile
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
+  mobileView: 'none' | 'menu' | 'collections' | 'settings';
+  setMobileView: (view: 'none' | 'menu' | 'collections' | 'settings') => void;
 
   // Command palette
   commandPaletteOpen: boolean;
@@ -82,17 +64,13 @@ interface UIState {
 
 export const useUIStore = create<UIState>((set) => ({
   // Sidebar
-  sidebarState: loadSidebarState(),
-  setSidebarState: (sidebarState) => {
-    try { localStorage.setItem(SIDEBAR_STATE_KEY, sidebarState); } catch { /* ignore */ }
-    set({ sidebarState });
-  },
+  sidebarState: 'expanded',
+  setSidebarState: (sidebarState) => set({ sidebarState }),
   toggleSidebar: () =>
-    set((state) => {
-      const sidebarState = state.sidebarState === 'expanded' ? 'collapsed' : 'expanded';
-      try { localStorage.setItem(SIDEBAR_STATE_KEY, sidebarState); } catch { /* ignore */ }
-      return { sidebarState };
-    }),
+    set((state) => ({
+      sidebarState:
+        state.sidebarState === 'expanded' ? 'collapsed' : 'expanded',
+    })),
 
   // Theme
   theme: 'dark',
@@ -131,6 +109,8 @@ export const useUIStore = create<UIState>((set) => ({
   // Mobile
   mobileMenuOpen: false,
   setMobileMenuOpen: (mobileMenuOpen) => set({ mobileMenuOpen }),
+  mobileView: 'none',
+  setMobileView: (mobileView) => set({ mobileView }),
 
   // Command palette
   commandPaletteOpen: false,

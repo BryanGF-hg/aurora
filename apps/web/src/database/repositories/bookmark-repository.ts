@@ -204,6 +204,27 @@ export class BookmarkRepository
     if (!bookmark) throw new Error(`Bookmark ${id} not found`);
     return this.update({ id, isFavorite: !bookmark.isFavorite });
   }
+
+  /** Batch-update sortOrder for multiple bookmarks (used by DnD reorder). */
+  async bulkReorder(updates: Map<string, number>): Promise<void> {
+    await db.transaction('rw', this.table, async () => {
+      for (const [id, sortOrder] of updates) {
+        await this.table.update(id, { sortOrder, updatedAt: Date.now() });
+      }
+    });
+  }
+
+  /** Move bookmark(s) to a different collection and persist. */
+  async moveToCollection(ids: string[], collectionId: string | null): Promise<void> {
+    await db.transaction('rw', this.table, async () => {
+      for (const id of ids) {
+        await this.table.update(id, {
+          collectionId,
+          updatedAt: Date.now(),
+        });
+      }
+    });
+  }
 }
 
 // Singleton

@@ -26,7 +26,15 @@ import { useSelectionStore } from '@/stores/selection-store';
 import { useFilterStore } from '@/stores/filter-store';
 import { usePreviewStore } from '@/stores/preview-store';
 import { useSettingsStore } from '@/stores/settings-store';
-import { startBookmarkDrag } from '@/lib/dnd';
+import {
+  startBookmarkDrag,
+  getCurrentDrag,
+  endDrag,
+  computeReorder,
+  getDropPosition,
+  showDropIndicator,
+  hideAllDropIndicators,
+} from '@/lib/dnd';
 import { fallbackThumb } from '@/lib/preview';
 import { type ActiveFilters, isFiltering } from './FilterBar';
 
@@ -337,12 +345,15 @@ function EagleEyeGrid({
   bookmarks,
   orderedIds,
   thumbSize,
+  collectionId,
 }: {
   bookmarks: Bookmark[];
   orderedIds: string[];
   thumbSize: number;
+  collectionId?: string | null;
 }) {
   const { selectedIds, toggle, rangeTo, isSelecting } = useSelectionStore();
+  const reorderBookmarks = useBookmarkStore((s) => s.reorderBookmarks);
 
   const handleClick = (bm: Bookmark, e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey) {
@@ -367,13 +378,34 @@ function EagleEyeGrid({
         gridTemplateColumns: `repeat(auto-fill, minmax(${thumbSize}px, 1fr))`,
       }}
     >
-      {bookmarks.map((bm) => {
+      {bookmarks.map((bm, i) => {
         const isSelected = selectedIds.has(bm.id);
         return (
           <div
             key={bm.id}
             draggable
-            onDragStart={(e) => startBookmarkDrag(e, bm.id)}
+            data-dnd-droppable
+            onDragStart={(e) => startBookmarkDrag(e, bm.id, collectionId)}
+            onDragOver={(e) => {
+              e.preventDefault();
+              const drag = getCurrentDrag();
+              if (!drag || drag.type !== 'bookmark' || drag.id === bm.id) return;
+              e.dataTransfer.dropEffect = 'move';
+              const pos = getDropPosition(e as any, e.currentTarget as HTMLElement, 'horizontal');
+              showDropIndicator(e.currentTarget as HTMLElement, pos, 'horizontal');
+            }}
+            onDragLeave={() => hideAllDropIndicators()}
+            onDrop={async (e) => {
+              e.preventDefault();
+              hideAllDropIndicators();
+              const drag = getCurrentDrag();
+              if (!drag || drag.type !== 'bookmark' || drag.id === bm.id) return;
+              const pos = getDropPosition(e as any, e.currentTarget as HTMLElement, 'horizontal');
+              const updates = computeReorder(bookmarks, drag.ids, bm.id, pos);
+              if (updates.size > 0) await reorderBookmarks(updates);
+              endDrag();
+            }}
+            onDragEnd={() => endDrag()}
             className={clsx(
               'group rounded-lg border overflow-hidden cursor-pointer select-none transition-all duration-120',
               isSelected
@@ -526,10 +558,77 @@ function applyFilters(bookmarks: Bookmark[], f: ActiveFilters): Bookmark[] {
   });
 }
 
+// ── Draggable bookmark wrapper (handles reorder DnD) ────────
+function DraggableBookmark({
+  bookmark,
+  index,
+  allBookmarks,
+  orientation = 'vertical',
+  collectionId,
+  children,
+}: {
+  bookmark: Bookmark;
+  index: number;
+  allBookmarks: Bookmark[];
+  orientation?: 'vertical' | 'horizontal';
+  collectionId?: string | null;
+  children: React.ReactNode;
+}) {
+  const reorderBookmarks = useBookmarkStore((s) => s.reorderBookmarks);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const drag = getCurrentDrag();
+    if (!drag || drag.type !== 'bookmark') return;
+    if (drag.id === bookmark.id) return;
+
+    e.dataTransfer.dropEffect = 'move';
+    const target = e.currentTarget as HTMLElement;
+    const pos = getDropPosition(e as any, target, orientation);
+    showDropIndicator(target, pos, orientation);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    hideAllDropIndicators();
+    const drag = getCurrentDrag();
+    if (!drag || drag.type !== 'bookmark') return;
+    if (drag.id === bookmark.id) return;
+
+    const target = e.currentTarget as HTMLElement;
+    const pos = getDropPosition(e as any, target, orientation);
+    const updates = computeReorder(allBookmarks, drag.ids, bookmark.id, pos);
+    if (updates.size > 0) await reorderBookmarks(updates);
+    endDrag();
+  };
+
+  const handleDragLeave = () => {
+    hideAllDropIndicators();
+  };
+
+  return (
+    <div
+      data-bookmark-index={index}
+      data-dnd-droppable
+      draggable
+      onDragStart={(e) => startBookmarkDrag(e, bookmark.id, collectionId)}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+      onDragLeave={handleDragLeave}
+      onDragEnd={() => endDrag()}
+    >
+      {children}
+    </div>
+  );
+}
+
 // ── Main content area ───────────────────────────────────────
 export function ContentArea() {
   const viewMode = useUIStore((s) => s.viewMode);
-  const { bookmarks, currentNav, isLoading } = useBookmarkStore();
+  const { bookmarks, currentNav, isLoading, reorderBookmarks } = useBookmarkStore();
+  const currentCollectionId = currentNav.type === 'collection' ? currentNav.id : null;
   const focusMode = useSettingsStore((s) => s.settings.focusMode);
 
   // Filters (shared with the navbar filter panel)
@@ -607,34 +706,24 @@ export function ContentArea() {
       ) : viewMode === 'list' ? (
         <div className="space-y-0.5">
           {filtered.map((bm, i) => (
-            <div
-              key={bm.id}
-              data-bookmark-index={i}
-              draggable
-              onDragStart={(e) => startBookmarkDrag(e, bm.id)}
-            >
+            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
               <BookmarkListItem
                 bookmark={bm}
                 orderedIds={orderedIds}
               />
-            </div>
+            </DraggableBookmark>
           ))}
         </div>
       ) : viewMode === 'cards' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
           {filtered.map((bm, i) => (
-            <div
-              key={bm.id}
-              data-bookmark-index={i}
-              draggable
-              onDragStart={(e) => startBookmarkDrag(e, bm.id)}
-            >
+            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
               <BookmarkCard
                 bookmark={bm}
                 orderedIds={orderedIds}
                 visibility={DEFAULT_VISIBILITY}
               />
-            </div>
+            </DraggableBookmark>
           ))}
         </div>
       ) : viewMode === 'eagle-eye' ? (
@@ -642,15 +731,13 @@ export function ContentArea() {
           bookmarks={filtered}
           orderedIds={orderedIds}
           thumbSize={thumbSize}
+          collectionId={currentCollectionId}
         />
       ) : viewMode === 'headlines' ? (
         <div className="space-y-0.5">
           {filtered.map((bm, i) => (
+            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
             <div
-              key={bm.id}
-              data-bookmark-index={i}
-              draggable
-              onDragStart={(e) => startBookmarkDrag(e, bm.id)}
               className="group flex items-start gap-3 px-3 py-3 rounded-aurora cursor-pointer select-none hover:bg-aurora-surface-hover transition-colors"
               onClick={() => {
                 if (useSelectionStore.getState().isSelecting) {
@@ -697,6 +784,7 @@ export function ContentArea() {
                 <Star size={12} className="text-aurora-warning fill-aurora-warning mt-1 shrink-0" />
               )}
             </div>
+            </DraggableBookmark>
           ))}
         </div>
       ) : viewMode === 'moodboard' ? (
@@ -704,55 +792,53 @@ export function ContentArea() {
           className="columns-2 sm:columns-3 lg:columns-4 gap-3 space-y-3"
         >
           {filtered.map((bm, i) => (
-            <div
-              key={bm.id}
-              data-bookmark-index={i}
-              draggable
-              onDragStart={(e) => startBookmarkDrag(e, bm.id)}
-              className="break-inside-avoid rounded-lg border overflow-hidden cursor-pointer select-none group transition-all hover:border-aurora-border-strong"
-              style={{
-                backgroundColor: 'var(--aurora-surface)',
-                borderColor: 'var(--aurora-border)',
-              }}
-              onClick={() => {
-                if (useSelectionStore.getState().isSelecting) {
-                  useSelectionStore.getState().toggle(bm.id);
-                } else {
-                  activateBookmark(bm);
-                }
-              }}
-              onDoubleClick={() => openBookmark(bm)}
-            >
-              {/* Cover area: preview image when saved, else favicon */}
+            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
               <div
-                className="w-full flex items-center justify-center overflow-hidden"
+                className="break-inside-avoid rounded-lg border overflow-hidden cursor-pointer select-none group transition-all hover:border-aurora-border-strong"
                 style={{
-                  height: `${100 + (i % 4) * 40}px`,
-                  backgroundColor: 'var(--aurora-surface-hover)',
+                  backgroundColor: 'var(--aurora-surface)',
+                  borderColor: 'var(--aurora-border)',
                 }}
+                onClick={() => {
+                  if (useSelectionStore.getState().isSelecting) {
+                    useSelectionStore.getState().toggle(bm.id);
+                  } else {
+                    activateBookmark(bm);
+                  }
+                }}
+                onDoubleClick={() => openBookmark(bm)}
               >
-                {bm.coverUrl ? (
-                  <img
-                    src={bm.coverUrl}
-                    alt=""
-                    draggable={false}
-                    loading="lazy"
-                    className="w-full h-full object-cover"
-                    onError={(e) => handleCoverError(e, bm)}
-                  />
-                ) : (
-                  <span className="text-3xl">{bm.favicon}</span>
-                )}
+                {/* Cover area: preview image when saved, else favicon */}
+                <div
+                  className="w-full flex items-center justify-center overflow-hidden"
+                  style={{
+                    height: `${100 + (i % 4) * 40}px`,
+                    backgroundColor: 'var(--aurora-surface-hover)',
+                  }}
+                >
+                  {bm.coverUrl ? (
+                    <img
+                      src={bm.coverUrl}
+                      alt=""
+                      draggable={false}
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                      onError={(e) => handleCoverError(e, bm)}
+                    />
+                  ) : (
+                    <span className="text-3xl">{bm.favicon}</span>
+                  )}
+                </div>
+                <div className="p-2">
+                  <p className="text-xs font-medium text-aurora-text leading-tight aurora-truncate">
+                    {bm.title}
+                  </p>
+                  <p className="text-2xs text-aurora-text-muted font-mono mt-0.5">
+                    {bm.domain}
+                  </p>
+                </div>
               </div>
-              <div className="p-2">
-                <p className="text-xs font-medium text-aurora-text leading-tight aurora-truncate">
-                  {bm.title}
-                </p>
-                <p className="text-2xs text-aurora-text-muted font-mono mt-0.5">
-                  {bm.domain}
-                </p>
-              </div>
-            </div>
+            </DraggableBookmark>
           ))}
         </div>
       ) : null}

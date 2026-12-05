@@ -25,6 +25,7 @@ import {
   Layout,
   Share2,
   Accessibility,
+  PanelRightClose,
 } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useSyncStore } from '@/stores/sync-store';
@@ -32,6 +33,7 @@ import { usePreviewStore } from '@/stores/preview-store';
 import { RefreshCw, Check, AlertCircle, ImageOff } from 'lucide-react';
 import { ActionButtonConfigurator } from './ActionButtonConfigurator';
 import { ShortcutConfigurator } from './ShortcutConfigurator';
+import { InspectorConfigurator } from './InspectorConfigurator';
 import { AccountSection } from './AccountSection';
 import { BackupSection } from './BackupSection';
 import { StatsSection } from './StatsSection';
@@ -55,10 +57,11 @@ import type { Locale } from '@/lib/i18n';
 import clsx from 'clsx';
 
 // ── Section config ─────────────────────────────────────────
-type SectionId = 'appearance' | 'actions' | 'shortcuts' | 'storage' | 'backups' | 'sharing' | 'account' | 'stats' | 'workspaces' | 'accessibility' | 'sync' | 'ai';
+type SectionId = 'appearance' | 'inspector' | 'actions' | 'shortcuts' | 'storage' | 'backups' | 'sharing' | 'account' | 'stats' | 'workspaces' | 'accessibility' | 'sync' | 'ai';
 
 const sections: { id: SectionId; label: string; icon: typeof Palette; keywords: string }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette, keywords: 'theme dark light font size density default view cover position sidebar sort sorting direction tema fuente orden' },
+  { id: 'inspector', label: 'Inspector', icon: PanelRightClose, keywords: 'inspector panel right sidebar sections reorder hide show delete drag secciones panel derecho personalizar' },
   { id: 'actions', label: 'Actions', icon: MousePointer, keywords: 'action buttons toolbar hover bookmark click drag configurar acciones botones' },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, keywords: 'keyboard shortcuts keys bindings atajos teclado configurable custom' },
   { id: 'storage', label: 'Storage', icon: HardDrive, keywords: 'trash retention storage limit archive cache broken previews almacenamiento papelera' },
@@ -237,9 +240,11 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         onClick={onClose}
       />
 
-      {/* Panel */}
+      {/* Panel — fullscreen on mobile, centered modal on desktop */}
       <div
-        className="relative mx-auto my-auto w-[90%] max-w-[720px] max-h-[80vh] rounded-xl border overflow-hidden flex flex-col md:flex-row"
+        className="relative flex flex-col md:flex-row
+          w-full h-full md:w-[90%] md:max-w-[720px] md:h-auto md:max-h-[80vh]
+          md:mx-auto md:my-auto md:rounded-xl md:border overflow-hidden"
         style={{
           backgroundColor: 'var(--aurora-bg)',
           borderColor: 'var(--aurora-border)',
@@ -622,6 +627,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               </>
             )}
 
+            {/* ── Inspector (right panel customization) ── */}
+            {activeSection === 'inspector' && <InspectorConfigurator />}
+
             {/* ── Actions (configurable toolbar) ──── */}
             {activeSection === 'actions' && <ActionButtonConfigurator />}
 
@@ -662,10 +670,11 @@ function Kbd({ children }: { children: React.ReactNode }) {
 }
 
 function RegeneratePreviews() {
-  const { brokenIds, regenerating, lastResult, regenerateBroken } = usePreviewStore();
+  const { brokenIds, regenerating, scanning, scanProgress, lastResult, lastScanResult, regenerateBroken, scanMissingCovers } = usePreviewStore();
   const count = brokenIds.size;
   return (
-    <div className="py-3 border-t" style={{ borderColor: 'var(--aurora-border)' }}>
+    <div className="py-3 border-t space-y-3" style={{ borderColor: 'var(--aurora-border)' }}>
+      {/* Broken previews */}
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm text-aurora-text">Broken image previews</p>
@@ -681,6 +690,28 @@ function RegeneratePreviews() {
         >
           {regenerating ? <RefreshCw size={13} className="animate-spin" /> : <ImageOff size={13} />}
           {regenerating ? 'Regenerating…' : 'Regenerate'}
+        </button>
+      </div>
+
+      {/* Scan missing covers */}
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm text-aurora-text">Fetch missing covers</p>
+          <p className="text-2xs text-aurora-text-muted">
+            {scanning && scanProgress
+              ? `Scanning… ${scanProgress.done}/${scanProgress.total}`
+              : lastScanResult
+                ? `Last scan: ${lastScanResult.updated} updated, ${lastScanResult.failed} failed (${lastScanResult.total} checked)`
+                : 'Populate cover images for bookmarks that are missing one'}
+          </p>
+        </div>
+        <button
+          onClick={() => scanMissingCovers()}
+          disabled={scanning}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-aurora-surface-hover text-aurora-text-secondary hover:text-aurora-text disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {scanning ? <RefreshCw size={13} className="animate-spin" /> : <ImageOff size={13} />}
+          {scanning ? 'Scanning…' : 'Fetch covers'}
         </button>
       </div>
     </div>
