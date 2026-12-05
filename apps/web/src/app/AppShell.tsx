@@ -7,6 +7,7 @@ import { Topbar } from '@/components/layout/Topbar';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { MobileDrawer } from '@/components/layout/MobileDrawer';
 import { MobileNavigation } from '@/components/layout/MobileNavigation';
+import { FocusModeOverlay } from '@/components/layout/FocusMode';
 import { ContentArea } from '@/components/content/ContentArea';
 import { CommandPalette } from '@/components/search/CommandPalette';
 import { SettingsPanel } from '@/components/settings/SettingsPanel';
@@ -502,6 +503,7 @@ export function AppShell() {
   const theme = useSettingsStore((s) => s.settings.theme);
   const density = useSettingsStore((s) => s.settings.density);
   const fontSize = useSettingsStore((s) => s.settings.fontSize);
+  const focusMode = useSettingsStore((s) => s.settings.focusMode);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Apply appearance settings to the document (persisted across reloads)
@@ -562,28 +564,30 @@ export function AppShell() {
 
   return (
     <div className="h-dvh flex flex-col overflow-hidden">
-      <Topbar />
-      <MobileDrawer>
-        <MobileSidebarContent />
-      </MobileDrawer>
+      {!focusMode && <Topbar />}
+      {!focusMode && (
+        <MobileDrawer>
+          <MobileSidebarContent />
+        </MobileDrawer>
+      )}
 
-      <div className="flex flex-1 pt-[48px]">
-        <Sidebar />
+      <div className={clsx('flex flex-1', !focusMode && 'pt-[48px]')}>
+        {!focusMode && <Sidebar />}
 
         <main
           className={clsx(
             'flex-1 flex flex-col transition-all duration-180',
-            'pb-[56px] md:pb-0',
-            sidebarState === 'expanded'
+            !focusMode && 'pb-[56px] md:pb-0',
+            !focusMode && sidebarState === 'expanded'
               ? 'md:ml-[260px]'
-              : 'md:ml-[56px]',
-            inspectorOpen && 'lg:mr-[320px]',
+              : !focusMode ? 'md:ml-[56px]' : '',
+            !focusMode && inspectorOpen && 'lg:mr-[320px]',
           )}
         >
           <ContentArea />
         </main>
 
-        {inspectorOpen && (
+        {!focusMode && inspectorOpen && (
           <aside
             className="hidden lg:flex fixed top-[48px] right-0 bottom-0 w-[320px] border-l flex-col"
             style={{
@@ -605,9 +609,12 @@ export function AppShell() {
       </div>
 
       {/* Mobile / tablet inspector — bottom sheet when a bookmark is selected */}
-      <MobileInspector />
+      {!focusMode && <MobileInspector />}
 
-      <MobileNavigation />
+      {!focusMode && <MobileNavigation />}
+
+      {/* Focus mode exit overlay */}
+      <FocusModeOverlay />
 
       {/* Modals */}
       <CommandPalette />

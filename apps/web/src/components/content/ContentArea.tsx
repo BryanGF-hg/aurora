@@ -3,7 +3,7 @@
 // Multi-select, eagle-eye, configurable cards, filter bar
 // ═══════════════════════════════════════════════════════════════
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   ExternalLink,
   Star,
@@ -16,6 +16,9 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { HoverActions } from './HoverActions';
+import { ContextMenu } from './ContextMenu';
+import { useContextAction } from '@/hooks/useContextAction';
 import { useUIStore } from '@/stores/ui-store';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useTagStore } from '@/stores/tag-store';
@@ -35,7 +38,8 @@ export function activateBookmark(bm: Bookmark): void {
   } else if (action === 'preview') {
     window.dispatchEvent(new CustomEvent('aurora:preview-bookmark', { detail: bm }));
   } else {
-    activateBookmark(bm);
+    // inspector (default) — select the bookmark to open in inspector panel
+    useBookmarkStore.getState().selectBookmark(bm);
   }
 }
 
@@ -198,7 +202,13 @@ function BookmarkCard({
         borderColor: isSelected ? undefined : 'var(--aurora-border)',
       }}
       onClick={handleClick}
-      onDoubleClick={() => openBookmark(bookmark)}
+      onDoubleClick={(e) => {
+        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
+      }}
     >
       {showCover && coverPosition === 'top' && (
         <img
@@ -251,43 +261,7 @@ function BookmarkCard({
             )}
           </div>
         </div>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-120">
-          <button
-            className="p-1 rounded hover:bg-aurora-surface-hover"
-            aria-label="Favorite"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleFavorite(bookmark.id);
-            }}
-          >
-            <Star
-              size={14}
-              className={
-                bookmark.isFavorite
-                  ? 'text-aurora-warning fill-aurora-warning'
-                  : 'text-aurora-text-muted'
-              }
-            />
-          </button>
-          <a
-            href={bookmark.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            draggable={false}
-            className="p-1 rounded hover:bg-aurora-surface-hover"
-            aria-label="Open link"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <ExternalLink size={14} className="text-aurora-text-muted" />
-          </a>
-          <button
-            className="p-1 rounded hover:bg-aurora-surface-hover"
-            aria-label="More options"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <MoreHorizontal size={14} className="text-aurora-text-muted" />
-          </button>
-        </div>
+        <HoverActions bookmark={bookmark} />
       </div>
     </div>
   );
@@ -328,7 +302,13 @@ function BookmarkListItem({
           : 'hover:bg-aurora-surface-hover',
       )}
       onClick={handleClick}
-      onDoubleClick={() => openBookmark(bookmark)}
+      onDoubleClick={(e) => {
+        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
+      }}
     >
       <SelectionCheckbox id={bookmark.id} orderedIds={orderedIds} />
       <span className="text-base">{bookmark.favicon}</span>
@@ -347,25 +327,7 @@ function BookmarkListItem({
       <div className="hidden md:flex gap-1">
         <TagList tagIds={bookmark.tagIds} max={2} />
       </div>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-120">
-        <button
-          className="p-1 rounded hover:bg-aurora-surface"
-          aria-label="Toggle favorite"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleFavorite(bookmark.id);
-          }}
-        >
-          <Star size={14} className="text-aurora-text-muted" />
-        </button>
-        <button
-          className="p-1 rounded hover:bg-aurora-surface"
-          aria-label="More"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <MoreHorizontal size={14} className="text-aurora-text-muted" />
-        </button>
-      </div>
+      <HoverActions bookmark={bookmark} />
     </div>
   );
 }
@@ -548,6 +510,8 @@ function applyFilters(bookmarks: Bookmark[], f: ActiveFilters): Bookmark[] {
 
     if (f.hasNote === true && !bm.note) return false;
 
+    if (f.noTags && bm.tagIds.length > 0) return false;
+
     // Date range
     if (f.dateFrom) {
       const from = new Date(f.dateFrom).getTime();
@@ -566,6 +530,7 @@ function applyFilters(bookmarks: Bookmark[], f: ActiveFilters): Bookmark[] {
 export function ContentArea() {
   const viewMode = useUIStore((s) => s.viewMode);
   const { bookmarks, currentNav, isLoading } = useBookmarkStore();
+  const focusMode = useSettingsStore((s) => s.settings.focusMode);
 
   // Filters (shared with the navbar filter panel)
   const filters = useFilterStore((s) => s.filters);
@@ -577,6 +542,21 @@ export function ContentArea() {
 
   // Eagle-eye zoom slider
   const [thumbSize, setThumbSize] = useState(160);
+
+  // Context menu state (double-click / long-press / right-click)
+  const [ctxMenu, setCtxMenu] = useState<{
+    bookmark: Bookmark;
+    position: { x: number; y: number };
+  } | null>(null);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { bookmark, position } = (e as CustomEvent).detail;
+      setCtxMenu({ bookmark, position });
+    };
+    window.addEventListener('aurora:context-menu', handler);
+    return () => window.removeEventListener('aurora:context-menu', handler);
+  }, []);
 
   if (isLoading) {
     return (
@@ -779,6 +759,15 @@ export function ContentArea() {
 
       {/* Batch toolbar */}
       <BatchToolbar />
+
+      {/* Context menu (double-click on desktop / long-press on mobile) */}
+      {ctxMenu && (
+        <ContextMenu
+          bookmark={ctxMenu.bookmark}
+          position={ctxMenu.position}
+          onClose={() => setCtxMenu(null)}
+        />
+      )}
     </div>
   );
 }

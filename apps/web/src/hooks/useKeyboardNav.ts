@@ -8,8 +8,19 @@ import { useEffect, useRef, useCallback } from 'react';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useSelectionStore } from '@/stores/selection-store';
 import { useUIStore } from '@/stores/ui-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import type { Bookmark } from '@/types';
-import { getShortcutAction } from '@/lib/keyboard-shortcuts';
+
+/** Convert a KeyboardEvent to a shortcut string like "Ctrl+K" */
+function eventToKey(e: KeyboardEvent): string {
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey && e.key.length > 1) parts.push('Shift');
+  const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  if (!['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) parts.push(key);
+  return parts.join('+');
+}
 
 interface UseKeyboardNavOptions {
   /** The list of bookmarks currently visible (after filtering) */
@@ -23,16 +34,17 @@ export function useKeyboardNav({
   enabled = true,
 }: UseKeyboardNavOptions) {
   const { updateBookmark, selectBookmark } = useBookmarkStore();
-  const { toggle: toggleSelect, deselectAll: clearSelection } =
+  const { selectedIds, toggle: toggleSelect, deselectAll: clearSelection } =
     useSelectionStore();
   const { setCommandPaletteOpen, setInspectorOpen, commandPaletteOpen } =
     useUIStore();
+  const customShortcuts = useSettingsStore((s) => s.settings.customShortcuts);
 
   // Track focused index
   const focusIndexRef = useRef(0);
   // Track 'g' key for gg combo
   const pendingGRef = useRef(false);
-  const gTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const gTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   const getFocused = useCallback(
     () => visibleBookmarks[focusIndexRef.current],
@@ -63,20 +75,6 @@ export function useKeyboardNav({
     if (!enabled) return;
 
     const handler = (e: KeyboardEvent) => {
-      const action = getShortcutAction({
-        key: e.key,
-        ctrlKey: e.ctrlKey,
-        metaKey: e.metaKey,
-        targetTagName: (e.target as HTMLElement).tagName,
-        isContentEditable: (e.target as HTMLElement).isContentEditable,
-        paletteOpen: commandPaletteOpen,
-      });
-      if (action === 'toggle-palette') {
-        e.preventDefault();
-        setCommandPaletteOpen(!commandPaletteOpen);
-        return;
-      }
-
       // Don't interfere with inputs, textareas, or the command palette
       const target = e.target as HTMLElement;
       if (
@@ -89,59 +87,115 @@ export function useKeyboardNav({
         return;
       }
 
-      const len = visibleBookmarks.length;
-      if (len === 0 && e.key !== '/' && e.key !== 'Escape') return;
-
-      if (e.key === 'g') {
-        if (pendingGRef.current) {
-          e.preventDefault();
-          pendingGRef.current = false;
-          clearTimeout(gTimerRef.current);
-          setFocusIndex(0);
-        } else {
-          pendingGRef.current = true;
-          gTimerRef.current = setTimeout(() => { pendingGRef.current = false; }, 500);
+      // ── Custom shortcut overrides ────────────────
+      const pressed = eventToKey(e);
+      const customMatch = Object.entries(customShortcuts).find(
+        ([, keys]) => keys.includes(pressed),
+      );
+      if (customMatch) {
+        const [actionId] = customMatch;
+        e.preventDefault();
+        const bm = visibleBookmarks[focusIndexRef.current];
+        switch (actionId) {
+          case 'search': setCommandPaletteOpen(true); break;
+          case 'new-bookmark':
+            window.dispatchEvent(new CustomEvent('aurora:quick-add'));
+            break;
+          case 'settings':
+            window.dispatchEvent(new CustomEvent('aurora:open-settings'));
+            break;
+          case 'toggle-sidebar':
+            window.dispatchEvent(new CustomEvent('aurora:toggle-sidebar'));
+            break;
+          case 'move-down': setFocusIndex(focusIndexRef.current + 1); break;
+          case 'move-up': setFocusIndex(focusIndexRef.current - 1); break;
+          case 'go-top': setFocusIndex(0); break;
+          case 'go-bottom': setFocusIndex(visibleBookmarks.length - 1); break;
+          case 'open-inspector':
+            if (bm) { selectBookmark(bm); setInspectorOpen(true); }
+            break;
+          case 'toggle-favorite':
+            if (bm) updateBookmark(bm.id, { isFavorite: !bm.isFavorite });
+            break;
+          case 'open-url':
+            if (bm?.url) window.open(bm.url, '_blank', 'noopener');
+            break;
+          case 'toggle-select':
+            if (bm) toggleSelect(bm.id);
+            break;
         }
         return;
       }
 
-      switch (action) {
-        case 'move-down':
+      // Don't interfere with Cmd/Ctrl combos (except Cmd+K which is command palette)
+      if (e.metaKey || e.ctrlKey) {
+        if (e.key === 'k') {
+          e.preventDefault();
+          setCommandPaletteOpen(true);
+        }
+        return;
+      }
+
+      const len = visibleBookmarks.length;
+      if (len === 0 && e.key !== '/' && e.key !== 'Escape') return;
+
+      switch (e.key) {
+        // ── Movement ────────────────────────────
+        case 'j':
+        case 'ArrowDown':
           e.preventDefault();
           setFocusIndex(focusIndexRef.current + 1);
           break;
 
-        case 'move-up':
+        case 'k':
+        case 'ArrowUp':
           e.preventDefault();
           setFocusIndex(focusIndexRef.current - 1);
           break;
 
-        case 'top':
-          e.preventDefault();
-          pendingGRef.current = false;
-          setFocusIndex(0);
-          break;
-
-        case 'bottom':
+        case 'G':
+          // Shift+G → go to bottom
           e.preventDefault();
           pendingGRef.current = false;
           setFocusIndex(len - 1);
           break;
 
-        case 'focus-search':
+        case 'g':
+          // First 'g' → wait for second
+          if (pendingGRef.current) {
+            // gg → go to top
+            e.preventDefault();
+            pendingGRef.current = false;
+            clearTimeout(gTimerRef.current);
+            setFocusIndex(0);
+          } else {
+            pendingGRef.current = true;
+            gTimerRef.current = setTimeout(() => {
+              pendingGRef.current = false;
+            }, 500);
+          }
+          break;
+
+        // ── Search ──────────────────────────────
+        case '/':
           e.preventDefault();
           setCommandPaletteOpen(true);
           break;
 
-        case 'inspect':
+        // ── Actions ─────────────────────────────
+        case 'Enter':
           e.preventDefault();
           {
             const bm = getFocused();
-            if (bm) { selectBookmark(bm); setInspectorOpen(true); }
+            if (bm) {
+              selectBookmark(bm);
+              setInspectorOpen(true);
+            }
           }
           break;
 
-        case 'toggle-selection':
+        case ' ':
+          // Space = toggle selection
           e.preventDefault();
           {
             const bm = getFocused();
@@ -149,25 +203,39 @@ export function useKeyboardNav({
           }
           break;
 
-        case 'toggle-favorite':
+        case 'x':
+          // Toggle favorite
           e.preventDefault();
           {
             const bm = getFocused();
-            if (bm) void updateBookmark(bm.id, { isFavorite: !bm.isFavorite });
+            if (bm) {
+              updateBookmark(bm.id, { isFavorite: !bm.isFavorite });
+            }
           }
           break;
 
-        case 'open-link':
+        case 'd':
+          // Need dd combo to trash
+          // Handle with pending state similar to gg
+          break;
+
+        case 'o':
+          // Open URL in new tab
           {
             const bm = getFocused();
-            if (bm?.url) { e.preventDefault(); window.open(bm.url, '_blank', 'noopener'); }
+            if (bm?.url) {
+              e.preventDefault();
+              window.open(bm.url, '_blank', 'noopener');
+            }
           }
           break;
 
-        case 'clear-selection':
+        case 'Escape':
           e.preventDefault();
           clearSelection();
-          document.querySelectorAll('.aurora-kbd-focus').forEach((el) => el.classList.remove('aurora-kbd-focus'));
+          document
+            .querySelectorAll('.aurora-kbd-focus')
+            .forEach((el) => el.classList.remove('aurora-kbd-focus'));
           break;
       }
     };
@@ -178,6 +246,7 @@ export function useKeyboardNav({
     enabled,
     visibleBookmarks,
     commandPaletteOpen,
+    customShortcuts,
     setCommandPaletteOpen,
     setFocusIndex,
     getFocused,

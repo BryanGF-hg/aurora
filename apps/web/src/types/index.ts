@@ -159,6 +159,109 @@ export interface AppSettings {
   // AI (future)
   aiAutoTag: boolean;
   aiModel: string;
+
+  // Action buttons (configurable toolbar on hover)
+  actionButtons: BookmarkAction[];
+
+  // Keyboard shortcuts (custom bindings)
+  customShortcuts: Record<string, string[]>;  // shortcutId → keys
+
+  // Account (optional)
+  account: UserAccount | null;
+
+  // Focus mode
+  focusMode: boolean;
+
+  // Language
+  locale: string;  // e.g. 'en', 'es'
+}
+
+// ── Action buttons (configurable toolbar) ──────────────────
+export type BookmarkAction =
+  | 'select'
+  | 'open-new-tab'
+  | 'preview'
+  | 'inspector'
+  | 'copy-link'
+  | 'ask-ai'
+  | 'favorite'
+  | 'tags'
+  | 'edit'
+  | 'delete';
+
+export const ALL_BOOKMARK_ACTIONS: { id: BookmarkAction; label: string; icon: string }[] = [
+  { id: 'select', label: 'Select', icon: 'CheckSquare' },
+  { id: 'open-new-tab', label: 'Open in new tab', icon: 'ExternalLink' },
+  { id: 'preview', label: 'Preview', icon: 'Eye' },
+  { id: 'inspector', label: 'Inspector', icon: 'PanelRight' },
+  { id: 'copy-link', label: 'Copy link', icon: 'Copy' },
+  { id: 'ask-ai', label: 'Ask AI', icon: 'Sparkles' },
+  { id: 'favorite', label: 'Favorite', icon: 'Star' },
+  { id: 'tags', label: 'Tags', icon: 'Tags' },
+  { id: 'edit', label: 'Edit', icon: 'Pencil' },
+  { id: 'delete', label: 'Delete', icon: 'Trash2' },
+];
+
+// ── Keyboard shortcut binding ──────────────────────────────
+export interface ShortcutBinding {
+  id: string;        // e.g. 'move-down', 'toggle-favorite'
+  label: string;
+  keys: string[];    // e.g. ['j'] or ['Ctrl','K']
+  category: string;
+}
+
+// ── Account (optional) ──────────────────────────────────────
+export interface UserAccount {
+  name: string;
+  email: string;
+  avatarUrl: string;  // data-uri or URL
+  createdAt: number;
+}
+
+// ── Sharing ─────────────────────────────────────────────────
+export type ShareMode = 'private' | 'link' | 'public';
+
+export interface ShareConfig {
+  mode: ShareMode;
+  trackOpens: boolean;
+  expiresAt: number | null;  // Unix ms, null = never
+}
+
+// ── Workspace ───────────────────────────────────────────────
+export interface Workspace extends BaseEntity {
+  name: string;
+  icon: string;
+  color: string;
+  isDefault: boolean;
+}
+
+// ── Smart Rule ──────────────────────────────────────────────
+export type SmartRuleCondition =
+  | { field: 'domain'; op: 'equals' | 'contains'; value: string }
+  | { field: 'type'; op: 'equals'; value: BookmarkType }
+  | { field: 'tags'; op: 'includes' | 'excludes'; value: string }
+  | { field: 'title'; op: 'contains'; value: string };
+
+export type SmartRuleAction =
+  | { type: 'add-tag'; tagId: string }
+  | { type: 'move-collection'; collectionId: string }
+  | { type: 'set-favorite'; value: boolean }
+  | { type: 'mark-read-later' };
+
+export interface SmartRule extends BaseEntity {
+  name: string;
+  enabled: boolean;
+  conditions: SmartRuleCondition[];
+  actions: SmartRuleAction[];
+  matchAll: boolean;  // AND vs OR
+}
+
+// ── Read Later ──────────────────────────────────────────────
+export interface ReadLaterItem {
+  bookmarkId: string;
+  addedAt: number;
+  remindAt: number | null;
+  isRead: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -188,6 +291,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syncServerUrl: '',
   aiAutoTag: false,
   aiModel: '',
+  actionButtons: ['select', 'open-new-tab', 'favorite', 'copy-link', 'edit', 'delete'],
+  customShortcuts: {},
+  account: null,
+  focusMode: false,
+  locale: 'en',
 };
 
 // ── Navigation context ───────────────────────────────────────

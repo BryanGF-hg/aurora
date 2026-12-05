@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import { useUIStore, type ViewMode } from '@/stores/ui-store';
 import { useFilterStore } from '@/stores/filter-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { FilterBar, isFiltering } from '@/components/content/FilterBar';
+import { FocusModeToggle } from './FocusMode';
 import clsx from 'clsx';
 
 const viewModes: { mode: ViewMode; icon: typeof List; label: string }[] = [
@@ -174,6 +176,9 @@ export function Topbar() {
           </button>
         ))}
       </div>
+
+      {/* Focus mode toggle */}
+      <FocusModeToggle />
 
       {/* Quick add */}
       <button

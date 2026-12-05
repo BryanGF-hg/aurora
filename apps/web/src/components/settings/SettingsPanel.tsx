@@ -18,11 +18,26 @@ import {
   Moon,
   Sun,
   Keyboard,
+  User,
+  MousePointer,
+  Download,
+  BarChart3,
+  Layout,
+  Share2,
+  Accessibility,
 } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useSyncStore } from '@/stores/sync-store';
 import { usePreviewStore } from '@/stores/preview-store';
 import { RefreshCw, Check, AlertCircle, ImageOff } from 'lucide-react';
+import { ActionButtonConfigurator } from './ActionButtonConfigurator';
+import { ShortcutConfigurator } from './ShortcutConfigurator';
+import { AccountSection } from './AccountSection';
+import { BackupSection } from './BackupSection';
+import { StatsSection } from './StatsSection';
+import { WorkspacesSection } from './WorkspacesSection';
+import { SharingSection } from './SharingSection';
+import { AccessibilitySection } from './AccessibilitySection';
 import type {
   ThemeMode,
   DensityMode,
@@ -35,16 +50,25 @@ import type {
   FontSize,
   BookmarkClickAction,
 } from '@/types';
+import { getAvailableLocales, setLocale } from '@/lib/i18n';
+import type { Locale } from '@/lib/i18n';
 import clsx from 'clsx';
 
 // ── Section config ─────────────────────────────────────────
-type SectionId = 'appearance' | 'storage' | 'shortcuts' | 'sync' | 'ai';
+type SectionId = 'appearance' | 'actions' | 'shortcuts' | 'storage' | 'backups' | 'sharing' | 'account' | 'stats' | 'workspaces' | 'accessibility' | 'sync' | 'ai';
 
 const sections: { id: SectionId; label: string; icon: typeof Palette; keywords: string }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette, keywords: 'theme dark light font size density default view cover position sidebar sort sorting direction tema fuente orden' },
-  { id: 'storage', label: 'Storage', icon: HardDrive, keywords: 'trash retention storage limit archive cache broken previews backup almacenamiento papelera' },
-  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, keywords: 'keyboard shortcuts keys bindings atajos teclado' },
-  { id: 'sync', label: 'Sync', icon: Cloud, keywords: 'sync server account sincronizar servidor cuenta' },
+  { id: 'actions', label: 'Actions', icon: MousePointer, keywords: 'action buttons toolbar hover bookmark click drag configurar acciones botones' },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, keywords: 'keyboard shortcuts keys bindings atajos teclado configurable custom' },
+  { id: 'storage', label: 'Storage', icon: HardDrive, keywords: 'trash retention storage limit archive cache broken previews almacenamiento papelera' },
+  { id: 'backups', label: 'Backups', icon: Download, keywords: 'backup export download html json csv respaldo exportar' },
+  { id: 'sharing', label: 'Sharing', icon: Share2, keywords: 'share link public private compartir enlace público privado tracking' },
+  { id: 'account', label: 'Account', icon: User, keywords: 'account profile name email avatar user cuenta perfil nombre' },
+  { id: 'stats', label: 'Statistics', icon: BarChart3, keywords: 'stats statistics dashboard heatmap chart analytics estadísticas gráfico panel' },
+  { id: 'workspaces', label: 'Workspaces', icon: Layout, keywords: 'workspace smart rules ifttt automation read later reminder espacio trabajo reglas automatización leer después' },
+  { id: 'accessibility', label: 'Accessibility', icon: Accessibility, keywords: 'accessibility a11y contrast motion reduce font low bandwidth accesibilidad contraste movimiento ancho de banda' },
+  { id: 'sync', label: 'Sync', icon: Cloud, keywords: 'sync server sincronizar servidor' },
   { id: 'ai', label: 'AI', icon: Sparkles, keywords: 'ai auto tag model ollama inteligencia' },
 ];
 
@@ -282,9 +306,20 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <h3 className="text-base font-semibold text-aurora-text capitalize">
               {activeSection}
             </h3>
-            {activeSection !== 'shortcuts' && (
+            {!['shortcuts', 'backups'].includes(activeSection) && (
               <button
-                onClick={() => resetSection(activeSection)}
+                onClick={() => {
+                  const resetMap: Record<string, Parameters<typeof resetSection>[0]> = {
+                    appearance: 'appearance',
+                    actions: 'shortcuts',   // actions + shortcuts share resetSection('shortcuts')
+                    storage: 'storage',
+                    account: 'account',
+                    sync: 'sync',
+                    ai: 'ai',
+                  };
+                  const key = resetMap[activeSection];
+                  if (key) resetSection(key);
+                }}
                 className="flex items-center gap-1 text-2xs text-aurora-text-muted hover:text-aurora-accent transition-colors"
               >
                 <RotateCcw size={12} />
@@ -452,6 +487,24 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     ]}
                   />
                 </SettingRow>
+
+                <SettingRow label="Language" description="Interface language">
+                  <select
+                    value={settings.locale}
+                    onChange={(e) => {
+                      const loc = e.target.value as Locale;
+                      setSetting('locale', loc);
+                      setLocale(loc);
+                    }}
+                    className="px-2 py-1.5 text-sm rounded-md bg-aurora-surface border border-aurora-border text-aurora-text outline-none focus:border-aurora-primary"
+                  >
+                    {getAvailableLocales().map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </SettingRow>
               </>
             )}
 
@@ -569,8 +622,29 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               </>
             )}
 
-            {/* ── Shortcuts ──────────────────────────── */}
-            {activeSection === 'shortcuts' && <ShortcutsSection />}
+            {/* ── Actions (configurable toolbar) ──── */}
+            {activeSection === 'actions' && <ActionButtonConfigurator />}
+
+            {/* ── Shortcuts (configurable bindings) ── */}
+            {activeSection === 'shortcuts' && <ShortcutConfigurator />}
+
+            {/* ── Backups ───────────────────────────── */}
+            {activeSection === 'backups' && <BackupSection />}
+
+            {/* ── Sharing ──────────────────────────── */}
+            {activeSection === 'sharing' && <SharingSection />}
+
+            {/* ── Account ───────────────────────────── */}
+            {activeSection === 'account' && <AccountSection />}
+
+            {/* ── Statistics ────────────────────────── */}
+            {activeSection === 'stats' && <StatsSection />}
+
+            {/* ── Workspaces + Smart Rules ─────────── */}
+            {activeSection === 'workspaces' && <WorkspacesSection />}
+
+            {/* ── Accessibility ─────────────────────── */}
+            {activeSection === 'accessibility' && <AccessibilitySection />}
           </div>
         </div>
       </div>
@@ -578,40 +652,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ── Shortcuts reference (read-only) ──────────────────────────
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-const mod = isMac ? '⌘' : 'Ctrl';
-
-const SHORTCUT_GROUPS: { title: string; items: { keys: string[]; label: string }[] }[] = [
-  {
-    title: 'General',
-    items: [
-      { keys: [mod, 'K'], label: 'Open command palette / search' },
-      { keys: [mod, 'N'], label: 'Quick capture' },
-      { keys: ['/'], label: 'Focus command palette' },
-      { keys: ['Esc'], label: 'Close panel / clear selection' },
-    ],
-  },
-  {
-    title: 'Navigation (vim-style)',
-    items: [
-      { keys: ['j'], label: 'Move down' },
-      { keys: ['k'], label: 'Move up' },
-      { keys: ['g', 'g'], label: 'Jump to top' },
-      { keys: ['G'], label: 'Jump to bottom' },
-    ],
-  },
-  {
-    title: 'On the focused bookmark',
-    items: [
-      { keys: ['Enter'], label: 'Open in inspector' },
-      { keys: ['Space'], label: 'Toggle selection' },
-      { keys: ['x'], label: 'Toggle favorite' },
-      { keys: ['o'], label: 'Open URL in new tab' },
-    ],
-  },
-];
-
+// ── Kbd display (kept for SyncControls etc.) ──────────────────
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
     <kbd className="min-w-[22px] text-center px-1.5 py-0.5 rounded-md text-2xs font-mono bg-aurora-surface border border-aurora-border text-aurora-text-secondary">
@@ -700,31 +741,3 @@ function SyncControls({ enabled }: { enabled: boolean }) {
   );
 }
 
-function ShortcutsSection() {
-  return (
-    <div className="space-y-5 pt-1">
-      {SHORTCUT_GROUPS.map((group) => (
-        <div key={group.title}>
-          <p className="text-2xs font-medium uppercase tracking-wider text-aurora-text-muted mb-2">
-            {group.title}
-          </p>
-          <div className="space-y-1.5">
-            {group.items.map((item) => (
-              <div key={item.label} className="flex items-center justify-between">
-                <span className="text-sm text-aurora-text-secondary">{item.label}</span>
-                <span className="flex items-center gap-1">
-                  {item.keys.map((k, i) => (
-                    <Kbd key={i}>{k}</Kbd>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-      <p className="text-2xs text-aurora-text-muted italic pt-1">
-        Keyboard navigation is active when no text field is focused.
-      </p>
-    </div>
-  );
-}
