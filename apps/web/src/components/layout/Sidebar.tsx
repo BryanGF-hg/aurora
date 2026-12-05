@@ -4,6 +4,7 @@
 
 import {
   Bookmark,
+  FolderOpen,
   Tags,
   Star,
   Clock,
@@ -22,6 +23,7 @@ import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useCollectionStore } from '@/stores/collection-store';
 import { useTagStore } from '@/stores/tag-store';
 import { useSelectionStore } from '@/stores/selection-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { readDragId, resolveDropIds } from '@/lib/dnd';
 import type { CollectionTreeNode } from '@/database';
 import type { NavigationTarget, Bookmark as BookmarkEntity } from '@/types';
@@ -152,15 +154,7 @@ function CollectionItem({
   };
 
   return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        setDropActive(true);
-      }}
-      onDrop={handleDrop}
-      className={dropActive ? 'rounded-aurora ring-1 ring-aurora-primary bg-aurora-primary/10' : undefined}
-    >
+    <div>
       <button
         className={clsx(
           'w-full flex items-center gap-2 rounded-aurora transition-colors duration-120',
@@ -178,6 +172,13 @@ function CollectionItem({
           e.preventDefault();
           setMenuPos({ x: e.clientX, y: e.clientY });
         }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (!dropActive) setDropActive(true);
+        }}
+        onDragLeave={() => setDropActive(false)}
+        onDrop={handleDrop}
       >
         {hasChildren && !collapsed && (
           <span
@@ -251,8 +252,7 @@ export function Sidebar() {
   const { tree: collectionTree, createCollection } = useCollectionStore();
   const { tags } = useTagStore();
   const deselectAll = useSelectionStore((s) => s.deselectAll);
-  const [collectionsOpen, setCollectionsOpen] = useState(true);
-  const [tagsOpen, setTagsOpen] = useState(true);
+  const account = useSettingsStore((s) => s.settings.account);
 
   const isNavActive = (type: NavigationTarget['type']) => currentNav.type === type;
 
@@ -282,7 +282,7 @@ export function Sidebar() {
       }}
     >
       {/* Main nav */}
-      <nav className="flex-1 min-h-0 py-2 px-1.5 space-y-0.5 aurora-scrollable">
+      <nav className="flex-1 py-2 px-1.5 space-y-0.5">
         {/* Quick links */}
         <div className="space-y-0.5">
           <NavItem
@@ -311,14 +311,9 @@ export function Sidebar() {
         <div className="pt-3 pb-1">
           {!collapsed && (
             <div className="flex items-center justify-between px-2">
-              <button
-                type="button"
-                className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted hover:text-aurora-text"
-                onClick={() => setCollectionsOpen((open) => !open)}
-                aria-expanded={collectionsOpen}
-              >
+              <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
                 Collections
-              </button>
+              </span>
               <button
                 className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
                 aria-label="New collection"
@@ -333,8 +328,7 @@ export function Sidebar() {
 
         {/* Collections tree */}
         <div className="space-y-0.5">
-          {collectionsOpen && (
-          collectionTree.length > 0 ? (
+          {collectionTree.length > 0 ? (
             collectionTree.map((node) => (
               <CollectionItem key={node.id} node={node} collapsed={collapsed} />
             ))
@@ -344,7 +338,6 @@ export function Sidebar() {
                 No collections yet
               </p>
             )
-          )
           )}
         </div>
 
@@ -352,14 +345,9 @@ export function Sidebar() {
         <div className="pt-3 pb-1">
           {!collapsed && (
             <div className="flex items-center justify-between px-2">
-              <button
-                type="button"
-                className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted hover:text-aurora-text"
-                onClick={() => setTagsOpen((open) => !open)}
-                aria-expanded={tagsOpen}
-              >
+              <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
                 Tags
-              </button>
+              </span>
               <button
                 className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
                 aria-label="Manage tags"
@@ -372,7 +360,7 @@ export function Sidebar() {
         </div>
 
         {/* Tags cloud */}
-        {!collapsed && tagsOpen && (
+        {!collapsed && (
           <div className="flex flex-wrap gap-1 px-2">
             {tags.slice(0, 12).map((tag) => (
               <button
@@ -393,6 +381,32 @@ export function Sidebar() {
           </div>
         )}
       </nav>
+
+      {/* Account badge (if configured) */}
+      {account?.name && (
+        <div
+          className="border-t px-2 py-2 cursor-pointer hover:bg-aurora-surface-hover transition-colors"
+          style={{ borderColor: 'var(--aurora-border)' }}
+          onClick={() => window.dispatchEvent(new CustomEvent('aurora:open-settings'))}
+          title="Account settings"
+        >
+          <div className={clsx('flex items-center', collapsed ? 'justify-center' : 'gap-2')}>
+            {account.avatar ? (
+              <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
+            ) : (
+              <div className="w-6 h-6 rounded-full bg-aurora-primary/20 flex items-center justify-center shrink-0">
+                <span className="text-xs text-aurora-primary font-medium">{account.name[0]?.toUpperCase()}</span>
+              </div>
+            )}
+            {!collapsed && (
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-aurora-text aurora-truncate">{account.name}</p>
+                {account.email && <p className="text-2xs text-aurora-text-muted aurora-truncate">{account.email}</p>}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Bottom nav */}
       <div

@@ -6,7 +6,41 @@
 import { X } from 'lucide-react';
 import { useTagStore } from '@/stores/tag-store';
 import type { BookmarkType } from '@/types';
-import { EMPTY_FILTERS, isFiltering, type ActiveFilters } from './filter-types';
+
+export interface ActiveFilters {
+  types: BookmarkType[];
+  domains: string[];
+  tagIds: string[];
+  excludeTagIds: string[];
+  hasHighlight: boolean | null;
+  hasNote: boolean | null;
+  dateFrom: string;      // ISO date string
+  dateTo: string;
+}
+
+export const EMPTY_FILTERS: ActiveFilters = {
+  types: [],
+  domains: [],
+  tagIds: [],
+  excludeTagIds: [],
+  hasHighlight: null,
+  hasNote: null,
+  dateFrom: '',
+  dateTo: '',
+};
+
+export function isFiltering(f: ActiveFilters): boolean {
+  return (
+    f.types.length > 0 ||
+    f.domains.length > 0 ||
+    f.tagIds.length > 0 ||
+    f.excludeTagIds.length > 0 ||
+    f.hasHighlight !== null ||
+    f.hasNote !== null ||
+    f.dateFrom !== '' ||
+    f.dateTo !== ''
+  );
+}
 
 interface FilterBarProps {
   filters: ActiveFilters;

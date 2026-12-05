@@ -3,33 +3,66 @@
 // Multi-select, eagle-eye, configurable cards, filter bar
 // ═══════════════════════════════════════════════════════════════
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import {
   ExternalLink,
-  Eye,
   Star,
   MoreHorizontal,
   Loader2,
   BookmarkX,
   Check,
+  Highlighter,
   StickyNote,
   ZoomIn,
   ZoomOut,
-  RefreshCw,
 } from 'lucide-react';
 import { useUIStore } from '@/stores/ui-store';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useTagStore } from '@/stores/tag-store';
-import { useCollectionStore } from '@/stores/collection-store';
-import { useSettingsStore } from '@/stores/settings-store';
 import { useSelectionStore } from '@/stores/selection-store';
 import { useFilterStore } from '@/stores/filter-store';
+import { usePreviewStore } from '@/stores/preview-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { startBookmarkDrag } from '@/lib/dnd';
-import { type ActiveFilters, isFiltering } from './filter-types';
+import { fallbackThumb } from '@/lib/preview';
+import { type ActiveFilters, isFiltering } from './FilterBar';
+
+// Single-click behavior, configurable in Settings → Appearance.
+export function activateBookmark(bm: Bookmark): void {
+  const action = useSettingsStore.getState().settings.bookmarkClickAction;
+  if (action === 'newtab') {
+    openBookmark(bm);
+  } else if (action === 'preview') {
+    window.dispatchEvent(new CustomEvent('aurora:preview-bookmark', { detail: bm }));
+  } else {
+    activateBookmark(bm);
+  }
+}
+
+/** Shared <img> error handler: show a generated thumbnail and flag the
+ *  bookmark as having a broken preview (for "Regenerate" in Settings). */
+function handleCoverError(e: React.SyntheticEvent<HTMLImageElement>, bm: Bookmark): void {
+  const img = e.currentTarget;
+  if (img.dataset.fallback === '1') return; // already swapped — avoid loops
+  img.dataset.fallback = '1';
+  img.src = fallbackThumb(bm.domain || bm.title || '?');
+  usePreviewStore.getState().markBroken(bm.id);
+}
 import { BatchToolbar } from './BatchToolbar';
-import { fetchMetadata } from '@/lib/sync-client';
 import type { Bookmark, Tag, CardVisibility } from '@/types';
 import clsx from 'clsx';
+
+// ── Default card visibility (matches DEFAULT_SETTINGS) ──────
+const DEFAULT_VISIBILITY: CardVisibility = {
+  cover: true,
+  title: true,
+  description: true,
+  note: false,
+  tags: true,
+  highlights: false,
+  url: true,
+  date: true,
+};
 
 // ── Tag badge ───────────────────────────────────────────────
 function TagBadge({ tag }: { tag: Tag }) {
@@ -60,103 +93,6 @@ function TagList({ tagIds, max = 3 }: { tagIds: string[]; max?: number }) {
           +{tagIds.length - max}
         </span>
       )}
-    </div>
-  );
-}
-
-function CollectionLabel({ collectionId }: { collectionId: string | null }) {
-  const collections = useCollectionStore((s) => s.collections);
-  const collection = collectionId ? collections.find((item) => item.id === collectionId) : undefined;
-  return (
-    <span className="text-2xs text-aurora-text-muted truncate max-w-[140px]" title={collection?.name ?? 'Unsorted'}>
-      {collection ? `${collection.icon} ${collection.name}` : 'Unsorted'}
-    </span>
-  );
-}
-
-function inspectBookmark(bookmark: Bookmark): void {
-  useBookmarkStore.getState().selectBookmark(bookmark);
-  useUIStore.getState().setInspectorOpen(true);
-}
-
-function InspectButton({ bookmark }: { bookmark: Bookmark }) {
-  return (
-    <button
-      className="p-1 rounded hover:bg-aurora-surface-hover"
-      aria-label="Open inspector"
-      title="Open inspector"
-      onClick={(e) => {
-        e.stopPropagation();
-        inspectBookmark(bookmark);
-      }}
-    >
-      <Eye size={14} className="text-aurora-text-muted" />
-    </button>
-  );
-}
-
-function BookmarkActionMenu({ bookmark }: { bookmark: Bookmark }) {
-  const [open, setOpen] = useState(false);
-  const toggleFavorite = useBookmarkStore((s) => s.toggleFavorite);
-  const moveToTrash = useBookmarkStore((s) => s.moveToTrash);
-  const close = () => setOpen(false);
-
-  return (
-    <div className="relative">
-      <button className="p-1 rounded hover:bg-aurora-surface-hover" aria-label="Bookmark actions" title="Bookmark actions" onClick={(e) => { e.stopPropagation(); setOpen((value) => !value); }}>
-        <MoreHorizontal size={14} className="text-aurora-text-muted" />
-      </button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-20" onClick={close} />
-          <div className="absolute right-0 top-full z-30 mt-1 min-w-[150px] rounded-lg border py-1 shadow-xl" style={{ backgroundColor: 'var(--aurora-surface)', borderColor: 'var(--aurora-border)' }}>
-            <button className="w-full px-3 py-1.5 text-left text-xs text-aurora-text-secondary hover:bg-aurora-surface-hover" onClick={() => { inspectBookmark(bookmark); close(); }}>Open inspector</button>
-            {bookmark.url && <button className="w-full px-3 py-1.5 text-left text-xs text-aurora-text-secondary hover:bg-aurora-surface-hover" onClick={() => { openBookmark(bookmark); close(); }}>Open link</button>}
-            <button className="w-full px-3 py-1.5 text-left text-xs text-aurora-text-secondary hover:bg-aurora-surface-hover" onClick={() => { void toggleFavorite(bookmark.id); close(); }}>{bookmark.isFavorite ? 'Remove favorite' : 'Add favorite'}</button>
-            <button className="w-full px-3 py-1.5 text-left text-xs text-aurora-danger hover:bg-aurora-danger/10" onClick={() => { void moveToTrash(bookmark.id); close(); }}>Move to trash</button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function BookmarkPreview({ bookmark, height = 96 }: { bookmark: Bookmark; height?: number }) {
-  const [reloading, setReloading] = useState(false);
-  const reload = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setReloading(true);
-    const settings = useSettingsStore.getState().settings;
-    let coverUrl = bookmark.coverUrl;
-    try {
-      if (settings.syncEnabled && settings.syncServerUrl && bookmark.url) {
-        const metadata = await fetchMetadata(settings.syncServerUrl, bookmark.url);
-        coverUrl = metadata.image ?? coverUrl;
-      } else if (coverUrl) {
-        coverUrl = `${coverUrl}${coverUrl.includes('?') ? '&' : '?'}auroraReload=${Date.now()}`;
-      }
-      if (coverUrl) await useBookmarkStore.getState().updateBookmark(bookmark.id, { coverUrl });
-    } finally {
-      setReloading(false);
-    }
-  };
-
-  return (
-    <div className="relative w-full flex items-center justify-center overflow-hidden" style={{ height, backgroundColor: 'var(--aurora-surface-hover)' }}>
-      {bookmark.coverUrl ? (
-        <img src={bookmark.coverUrl} alt="" draggable={false} loading="lazy" className="w-full h-full object-cover" />
-      ) : (
-        <span className="text-3xl">{bookmark.favicon}</span>
-      )}
-      <button
-        className="absolute top-1 right-1 p-1 rounded bg-aurora-bg/70 text-aurora-text-muted hover:text-aurora-text"
-        onClick={reload}
-        disabled={reloading}
-        aria-label="Reload preview"
-        title="Reload preview"
-      >
-        <RefreshCw size={12} className={reloading ? 'animate-spin' : undefined} />
-      </button>
     </div>
   );
 }
@@ -198,7 +134,7 @@ function SelectionCheckbox({
 }
 
 // Open a bookmark's URL (double-click / 'o' key / keyboard Enter-to-open)
-function openBookmark(bm: Bookmark): void {
+export function openBookmark(bm: Bookmark): void {
   if (bm.url) window.open(bm.url, '_blank', 'noopener,noreferrer');
 }
 
@@ -213,8 +149,10 @@ function BookmarkCard({
   visibility: CardVisibility;
 }) {
   const toggleFavorite = useBookmarkStore((s) => s.toggleFavorite);
+  const coverPosition = useSettingsStore((s) => s.settings.coverPosition);
   const { selectedIds, toggle, rangeTo, isSelecting } = useSelectionStore();
   const isSelected = selectedIds.has(bookmark.id);
+  const showCover = visibility.cover && !!bookmark.coverUrl;
 
   const handleClick = (e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey) {
@@ -226,9 +164,20 @@ function BookmarkCard({
     } else if (isSelecting) {
       toggle(bookmark.id);
     } else {
-      inspectBookmark(bookmark);
+      activateBookmark(bookmark);
     }
   };
+
+  const sideThumb = showCover && coverPosition !== 'top' && (
+    <img
+      src={bookmark.coverUrl}
+      alt=""
+      draggable={false}
+      loading="lazy"
+      className="w-16 h-16 rounded-md object-cover shrink-0"
+      onError={(e) => handleCoverError(e, bookmark)}
+    />
+  );
 
   const created = visibility.date
     ? new Date(bookmark.createdAt).toLocaleDateString()
@@ -251,8 +200,18 @@ function BookmarkCard({
       onClick={handleClick}
       onDoubleClick={() => openBookmark(bookmark)}
     >
-      <BookmarkPreview bookmark={bookmark} height={72} />
-      <div className="flex items-start gap-3">
+      {showCover && coverPosition === 'top' && (
+        <img
+          src={bookmark.coverUrl}
+          alt=""
+          draggable={false}
+          loading="lazy"
+          className="w-full h-32 rounded-md object-cover mb-2"
+          onError={(e) => handleCoverError(e, bookmark)}
+        />
+      )}
+      <div className={clsx('flex items-start gap-3', coverPosition === 'right' && 'flex-row-reverse')}>
+        {sideThumb}
         <SelectionCheckbox id={bookmark.id} orderedIds={orderedIds} />
         <span className="text-xl mt-0.5">{bookmark.favicon}</span>
         <div className="flex-1 min-w-0">
@@ -290,7 +249,6 @@ function BookmarkCard({
                 <span className="text-2xs text-aurora-text-muted">{created}</span>
               </>
             )}
-            <CollectionLabel collectionId={bookmark.collectionId} />
           </div>
         </div>
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-120">
@@ -322,8 +280,13 @@ function BookmarkCard({
           >
             <ExternalLink size={14} className="text-aurora-text-muted" />
           </a>
-          <InspectButton bookmark={bookmark} />
-          <BookmarkActionMenu bookmark={bookmark} />
+          <button
+            className="p-1 rounded hover:bg-aurora-surface-hover"
+            aria-label="More options"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <MoreHorizontal size={14} className="text-aurora-text-muted" />
+          </button>
         </div>
       </div>
     </div>
@@ -352,7 +315,7 @@ function BookmarkListItem({
     } else if (isSelecting) {
       toggle(bookmark.id);
     } else {
-      inspectBookmark(bookmark);
+      activateBookmark(bookmark);
     }
   };
 
@@ -381,7 +344,6 @@ function BookmarkListItem({
       <span className="text-xs text-aurora-text-muted font-mono hidden sm:inline">
         {bookmark.domain}
       </span>
-      <CollectionLabel collectionId={bookmark.collectionId} />
       <div className="hidden md:flex gap-1">
         <TagList tagIds={bookmark.tagIds} max={2} />
       </div>
@@ -396,8 +358,13 @@ function BookmarkListItem({
         >
           <Star size={14} className="text-aurora-text-muted" />
         </button>
-        <InspectButton bookmark={bookmark} />
-        <BookmarkActionMenu bookmark={bookmark} />
+        <button
+          className="p-1 rounded hover:bg-aurora-surface"
+          aria-label="More"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <MoreHorizontal size={14} className="text-aurora-text-muted" />
+        </button>
       </div>
     </div>
   );
@@ -425,7 +392,7 @@ function EagleEyeGrid({
     } else if (isSelecting) {
       toggle(bm.id);
     } else {
-      inspectBookmark(bm);
+      activateBookmark(bm);
     }
   };
 
@@ -459,7 +426,26 @@ function EagleEyeGrid({
             onDoubleClick={() => openBookmark(bm)}
           >
             {/* Cover: preview image when saved, else favicon */}
-            <BookmarkPreview bookmark={bm} height={Math.max(thumbSize * 0.6, 40)} />
+            <div
+              className="w-full flex items-center justify-center overflow-hidden"
+              style={{
+                height: `${Math.max(thumbSize * 0.6, 40)}px`,
+                backgroundColor: 'var(--aurora-surface-hover)',
+              }}
+            >
+              {bm.coverUrl ? (
+                <img
+                  src={bm.coverUrl}
+                  alt=""
+                  draggable={false}
+                  loading="lazy"
+                  className="w-full h-full object-cover"
+                  onError={(e) => handleCoverError(e, bm)}
+                />
+              ) : (
+                <span style={{ fontSize: compact ? '1.2rem' : '2rem' }}>{bm.favicon}</span>
+              )}
+            </div>
             {/* Compact metadata */}
             {!compact && (
               <div className="p-1.5">
@@ -481,13 +467,6 @@ function EagleEyeGrid({
                 </p>
               </div>
             )}
-            <div className="px-1.5 pb-1 flex items-center justify-between gap-1">
-              <CollectionLabel collectionId={bm.collectionId} />
-              <div className="flex items-center gap-1">
-                <InspectButton bookmark={bm} />
-                <BookmarkActionMenu bookmark={bm} />
-              </div>
-            </div>
           </div>
         );
       })}
@@ -586,9 +565,6 @@ function applyFilters(bookmarks: Bookmark[], f: ActiveFilters): Bookmark[] {
 // ── Main content area ───────────────────────────────────────
 export function ContentArea() {
   const viewMode = useUIStore((s) => s.viewMode);
-  const cardVisibility = useSettingsStore((s) => s.settings.cardVisibility);
-  const thumbnailSize = useSettingsStore((s) => s.settings.thumbnailSize);
-  const setSetting = useSettingsStore((s) => s.setSetting);
   const { bookmarks, currentNav, isLoading } = useBookmarkStore();
 
   // Filters (shared with the navbar filter panel)
@@ -600,8 +576,7 @@ export function ContentArea() {
   const orderedIds = useMemo(() => filtered.map((b) => b.id), [filtered]);
 
   // Eagle-eye zoom slider
-  const [thumbSize, setThumbSize] = useState(thumbnailSize);
-  useEffect(() => setThumbSize(thumbnailSize), [thumbnailSize]);
+  const [thumbSize, setThumbSize] = useState(160);
 
   if (isLoading) {
     return (
@@ -636,11 +611,7 @@ export function ContentArea() {
             max={320}
             step={10}
             value={thumbSize}
-            onChange={(e) => {
-              const value = Number(e.target.value);
-              setThumbSize(value);
-              setSetting('thumbnailSize', value);
-            }}
+            onChange={(e) => setThumbSize(Number(e.target.value))}
             className="flex-1 h-1 accent-aurora-primary"
           />
           <ZoomIn size={14} className="text-aurora-text-muted" />
@@ -681,7 +652,7 @@ export function ContentArea() {
               <BookmarkCard
                 bookmark={bm}
                 orderedIds={orderedIds}
-                visibility={cardVisibility}
+                visibility={DEFAULT_VISIBILITY}
               />
             </div>
           ))}
@@ -705,7 +676,7 @@ export function ContentArea() {
                 if (useSelectionStore.getState().isSelecting) {
                   useSelectionStore.getState().toggle(bm.id);
                 } else {
-                  inspectBookmark(bm);
+                  activateBookmark(bm);
                 }
               }}
               onDoubleClick={() => openBookmark(bm)}
@@ -730,7 +701,6 @@ export function ContentArea() {
                   <span className="text-2xs text-aurora-text-muted font-mono">
                     {bm.domain}
                   </span>
-                  <CollectionLabel collectionId={bm.collectionId} />
                   <span className="text-aurora-border">·</span>
                   <span className="text-2xs text-aurora-text-muted">
                     {new Date(bm.createdAt).toLocaleDateString()}
@@ -746,10 +716,6 @@ export function ContentArea() {
               {bm.isFavorite && (
                 <Star size={12} className="text-aurora-warning fill-aurora-warning mt-1 shrink-0" />
               )}
-              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100">
-                <InspectButton bookmark={bm} />
-                <BookmarkActionMenu bookmark={bm} />
-              </div>
             </div>
           ))}
         </div>
@@ -772,13 +738,32 @@ export function ContentArea() {
                 if (useSelectionStore.getState().isSelecting) {
                   useSelectionStore.getState().toggle(bm.id);
                 } else {
-                  inspectBookmark(bm);
+                  activateBookmark(bm);
                 }
               }}
               onDoubleClick={() => openBookmark(bm)}
             >
               {/* Cover area: preview image when saved, else favicon */}
-              <BookmarkPreview bookmark={bm} height={100 + (i % 4) * 40} />
+              <div
+                className="w-full flex items-center justify-center overflow-hidden"
+                style={{
+                  height: `${100 + (i % 4) * 40}px`,
+                  backgroundColor: 'var(--aurora-surface-hover)',
+                }}
+              >
+                {bm.coverUrl ? (
+                  <img
+                    src={bm.coverUrl}
+                    alt=""
+                    draggable={false}
+                    loading="lazy"
+                    className="w-full h-full object-cover"
+                    onError={(e) => handleCoverError(e, bm)}
+                  />
+                ) : (
+                  <span className="text-3xl">{bm.favicon}</span>
+                )}
+              </div>
               <div className="p-2">
                 <p className="text-xs font-medium text-aurora-text leading-tight aurora-truncate">
                   {bm.title}
@@ -786,11 +771,6 @@ export function ContentArea() {
                 <p className="text-2xs text-aurora-text-muted font-mono mt-0.5">
                   {bm.domain}
                 </p>
-                <CollectionLabel collectionId={bm.collectionId} />
-                <div className="mt-1 flex items-center gap-1 opacity-0 group-hover:opacity-100">
-                  <InspectButton bookmark={bm} />
-                  <BookmarkActionMenu bookmark={bm} />
-                </div>
               </div>
             </div>
           ))}

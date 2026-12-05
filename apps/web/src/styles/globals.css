@@ -93,7 +93,6 @@
   .aurora-scrollable {
     overflow-y: auto;
     overscroll-behavior: contain;
-    min-height: 0;
   }
 
   .aurora-no-scrollbar {
@@ -125,3 +124,21 @@
     overflow: hidden;
   }
 }
+
+/* ── Font-size setting (scales the whole UI via rem) ─────────── */
+:root { font-size: 16px; }
+:root[data-font-size='sm'] { font-size: 14.5px; }
+:root[data-font-size='md'] { font-size: 16px; }
+:root[data-font-size='lg'] { font-size: 18px; }
+
+/* ── Density setting (content row/card spacing in main area) ─── */
+[data-density='compact'] main .group {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+[data-density='comfortable'] main .group {
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
+}
+[data-density='compact'] main .space-y-0\.5 > * + * { margin-top: 0; }
+[data-density='comfortable'] main .space-y-0\.5 > * + * { margin-top: 0.35rem; }

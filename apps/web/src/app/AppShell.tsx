@@ -2,7 +2,7 @@
 // Aurora — App Shell (Phase 3: advanced organization)
 // ═══════════════════════════════════════════════════════════════
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Topbar } from '@/components/layout/Topbar';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { MobileDrawer } from '@/components/layout/MobileDrawer';
@@ -14,14 +14,14 @@ import { QuickCapture, InstallBanner } from '@/components/capture';
 import { TagManager } from '@/components/tags';
 import { Onboarding } from '@/components/onboarding';
 import { useKeyboardNav } from '@/hooks/useKeyboardNav';
-import { hasStoredSidebarState, hasStoredViewMode, useUIStore } from '@/stores/ui-store';
+import { useUIStore } from '@/stores/ui-store';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useCollectionStore } from '@/stores/collection-store';
 import { useTagStore } from '@/stores/tag-store';
-import { useSettingsStore } from '@/stores/settings-store';
 import { useHighlightStore } from '@/stores/highlight-store';
 import { useSelectionStore } from '@/stores/selection-store';
 import { useSearchStore } from '@/stores/search-store';
+import { useSettingsStore } from '@/stores/settings-store';
 import { seedDatabase } from '@/database';
 import {
   ExternalLink,
@@ -33,15 +33,13 @@ import {
   X,
   Highlighter,
   Plus,
+  Pencil,
   Trash,
-  Bookmark,
   ScanText,
   Loader2,
-  Sparkles,
 } from 'lucide-react';
 import type { HighlightColor } from '@/types';
 import { extractText, canRunOcr, type OcrProgress } from '@/lib/ocr';
-import { generateAiMetadata } from '@/lib/ai';
 import clsx from 'clsx';
 
 // ── Highlight colors ────────────────────────────────────────
@@ -58,9 +56,6 @@ function Inspector() {
   const { selectedBookmark, toggleFavorite, moveToTrash, selectBookmark, updateBookmark } =
     useBookmarkStore();
   const getTagsByIds = useTagStore((s) => s.getTagsByIds);
-  const allTags = useTagStore((s) => s.tags);
-  const createTag = useTagStore((s) => s.createTag);
-  const aiSettings = useSettingsStore((s) => s.settings);
   const {
     highlights,
     loadForBookmark,
@@ -74,8 +69,6 @@ function Inspector() {
   const [ocrRunning, setOcrRunning] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrError, setOcrError] = useState<string | null>(null);
-  const [aiRunning, setAiRunning] = useState(false);
-  const [aiMessage, setAiMessage] = useState<string | null>(null);
 
   // Load highlights when selected bookmark changes
   useEffect(() => {
@@ -111,28 +104,6 @@ function Inspector() {
   };
 
   const ocrEligible = canRunOcr(selectedBookmark.coverUrl, selectedBookmark.type);
-
-  const handleAiEnrich = async () => {
-    setAiRunning(true);
-    setAiMessage(null);
-    const metadata = await generateAiMetadata(selectedBookmark, aiSettings.aiModel || 'llama3.2');
-    const tagIds = [...selectedBookmark.tagIds];
-    for (const name of metadata.tags) {
-      const trimmed = name.trim().toLowerCase();
-      if (!trimmed) continue;
-      const existing = allTags.find((tag) => tag.name.toLowerCase() === trimmed);
-      const tag = existing ?? await createTag({ name: trimmed } as Parameters<typeof createTag>[0]);
-      if (!tagIds.includes(tag.id)) tagIds.push(tag.id);
-    }
-    await updateBookmark(selectedBookmark.id, {
-      tagIds,
-      aiTags: metadata.tags,
-      aiSummary: metadata.summary,
-    });
-    selectBookmark({ ...selectedBookmark, tagIds, aiTags: metadata.tags, aiSummary: metadata.summary });
-    setAiMessage('AI suggestions applied');
-    setAiRunning(false);
-  };
 
   const handleRunOcr = async () => {
     if (!selectedBookmark.coverUrl) return;
@@ -181,10 +152,7 @@ function Inspector() {
         </div>
         <button
           className="p-1 rounded hover:bg-aurora-surface-hover"
-          onClick={() => {
-            selectBookmark(null);
-            useUIStore.getState().setInspectorOpen(false);
-          }}
+          onClick={() => selectBookmark(null)}
           aria-label="Close inspector"
         >
           <X size={14} className="text-aurora-text-muted" />
@@ -196,16 +164,6 @@ function Inspector() {
         <p className="text-xs text-aurora-text-secondary leading-relaxed">
           {selectedBookmark.description}
         </p>
-      )}
-
-      {selectedBookmark.aiSummary && (
-        <div className="rounded-lg bg-aurora-primary/10 border border-aurora-primary/20 p-2">
-          <div className="flex items-center gap-1.5 mb-1">
-            <Sparkles size={12} className="text-aurora-primary" />
-            <span className="text-2xs font-medium uppercase tracking-wider text-aurora-primary">AI summary</span>
-          </div>
-          <p className="text-xs text-aurora-text-secondary leading-relaxed">{selectedBookmark.aiSummary}</p>
-        </div>
       )}
 
       {/* Tags */}
@@ -259,7 +217,7 @@ function Inspector() {
         {highlights.length > 0 ? (
           <div className="space-y-2">
             {highlights.map((hl) => {
-              const colorDef = HIGHLIGHT_COLORS.find((c) => c.value === hl.color) ?? HIGHLIGHT_COLORS[0]!;
+              const colorDef = HIGHLIGHT_COLORS.find((c) => c.value === hl.color) ?? HIGHLIGHT_COLORS[0];
               return (
                 <div
                   key={hl.id}
@@ -358,15 +316,6 @@ function Inspector() {
       {/* Actions */}
       <div className="flex gap-2 pt-2">
         <button
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-aurora text-xs bg-aurora-surface-hover text-aurora-text-secondary hover:text-aurora-text disabled:opacity-50"
-          onClick={handleAiEnrich}
-          disabled={aiRunning}
-          title="Generate tags and a summary with Ollama, or use the local fallback"
-        >
-          {aiRunning ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-          {aiRunning ? 'Analyzing…' : 'AI enrich'}
-        </button>
-        <button
           className={clsx(
             'flex items-center gap-1.5 px-3 py-1.5 rounded-aurora text-xs transition-colors duration-120',
             selectedBookmark.isFavorite
@@ -389,7 +338,44 @@ function Inspector() {
           Trash
         </button>
       </div>
-      {aiMessage && <p className="text-2xs text-aurora-primary">{aiMessage}</p>}
+    </div>
+  );
+}
+
+// ── Preview lightbox (bookmark click-action = 'preview') ─────
+function PreviewLightbox() {
+  const [bm, setBm] = useState<import('@/types').Bookmark | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => setBm((e as CustomEvent).detail);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setBm(null); };
+    window.addEventListener('aurora:preview-bookmark', open);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('aurora:preview-bookmark', open);
+      window.removeEventListener('keydown', key);
+    };
+  }, []);
+  if (!bm) return null;
+  const img = bm.coverUrl || '';
+  return (
+    <div
+      className="fixed inset-0 z-[var(--aurora-z-modal,100)] flex flex-col items-center justify-center p-6"
+      style={{ backgroundColor: 'rgba(0,0,0,0.8)' }}
+      onClick={() => setBm(null)}
+    >
+      {img ? (
+        <img src={img} alt={bm.title} className="max-w-full max-h-[80vh] rounded-lg object-contain" onClick={(e) => e.stopPropagation()} />
+      ) : (
+        <div className="text-aurora-text-muted">No preview available</div>
+      )}
+      <div className="mt-3 flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+        <span className="text-sm text-aurora-text aurora-truncate max-w-[60vw]">{bm.title}</span>
+        {bm.url && (
+          <a href={bm.url} target="_blank" rel="noopener noreferrer" className="text-xs px-3 py-1.5 rounded-md bg-aurora-primary text-aurora-bg hover:opacity-90">
+            Open link
+          </a>
+        )}
+      </div>
     </div>
   );
 }
@@ -510,19 +496,25 @@ function MobileSidebarContent() {
 
 // ── App shell ───────────────────────────────────────────────
 export function AppShell() {
-  const { sidebarState, inspectorOpen } = useUIStore();
+  const { sidebarState, inspectorOpen, commandPaletteOpen, setCommandPaletteOpen } = useUIStore();
+  const setTheme = useUIStore((s) => s.setTheme);
   const { bookmarks } = useBookmarkStore();
+  const theme = useSettingsStore((s) => s.settings.theme);
+  const density = useSettingsStore((s) => s.settings.density);
+  const fontSize = useSettingsStore((s) => s.settings.fontSize);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Apply appearance settings to the document (persisted across reloads)
+  useEffect(() => {
+    setTheme(theme);
+    document.documentElement.setAttribute('data-density', density);
+    document.documentElement.setAttribute('data-font-size', fontSize);
+  }, [theme, density, fontSize, setTheme]);
 
   // Initialize database and load data on mount
   useEffect(() => {
     const init = async () => {
       await seedDatabase();
-      const settings = useSettingsStore.getState().settings;
-      useUIStore.getState().setTheme(settings.theme);
-      useUIStore.getState().setDensity(settings.density);
-      if (!hasStoredViewMode()) useUIStore.getState().setViewMode(settings.defaultViewMode);
-      if (!hasStoredSidebarState()) useUIStore.getState().setSidebarState(settings.sidebarMode);
       await Promise.all([
         useBookmarkStore.getState().loadBookmarks(),
         useCollectionStore.getState().loadCollections(),
@@ -543,6 +535,18 @@ export function AppShell() {
     }
   }, [bookmarks]);
 
+  // Global ⌘K / Ctrl+K shortcut
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen(!commandPaletteOpen);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [commandPaletteOpen, setCommandPaletteOpen]);
+
   // Listen for settings open event (from Sidebar + CommandPalette)
   useEffect(() => {
     const handler = () => setSettingsOpen(true);
@@ -553,7 +557,7 @@ export function AppShell() {
   // Vim-style keyboard navigation
   useKeyboardNav({
     visibleBookmarks: bookmarks,
-    enabled: !settingsOpen,
+    enabled: !commandPaletteOpen && !settingsOpen,
   });
 
   return (
@@ -563,12 +567,12 @@ export function AppShell() {
         <MobileSidebarContent />
       </MobileDrawer>
 
-      <div className="flex flex-1 min-h-0 pt-[48px]">
+      <div className="flex flex-1 pt-[48px]">
         <Sidebar />
 
         <main
           className={clsx(
-            'flex-1 min-h-0 min-w-0 flex flex-col transition-all duration-180',
+            'flex-1 flex flex-col transition-all duration-180',
             'pb-[56px] md:pb-0',
             sidebarState === 'expanded'
               ? 'md:ml-[260px]'
@@ -610,6 +614,7 @@ export function AppShell() {
       <QuickCapture />
       <TagManager />
       <Onboarding />
+      <PreviewLightbox />
       <InstallBanner />
       {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
     </div>

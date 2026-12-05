@@ -9,11 +9,12 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Link2, X, Loader2, Check, ClipboardPaste, ImagePlus } from 'lucide-react';
+import { Link2, X, Loader2, Check, ClipboardPaste } from 'lucide-react';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useCollectionStore } from '@/stores/collection-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { fetchMetadata } from '@/lib/sync-client';
+import { parseRule34Id, getPost } from '@/lib/booru-client';
 
 /** Guaranteed preview image for a domain (favicon service). Real og:image
  *  is fetched from the sync server when one is configured. */
@@ -42,17 +43,15 @@ export function QuickCapture() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
-  const [imageFileName, setImageFileName] = useState('');
 
   const createBookmark = useBookmarkStore((s) => s.createBookmark);
+  const importFromBooru = useBookmarkStore((s) => s.importFromBooru);
+  const navigateTo = useBookmarkStore((s) => s.navigateTo);
   const collections = useCollectionStore((s) => s.collections);
   const urlRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const reset = useCallback(() => {
     setUrl(''); setTitle(''); setNote(''); setCollectionId('');
-    setImageDataUrl(null); setImageFileName('');
     setSaving(false); setSaved(false); setError(null);
   }, []);
 
@@ -71,32 +70,10 @@ export function QuickCapture() {
     setOpen(true);
   }, [reset]);
 
-  const readImage = (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      setError('Choose an image file.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setError('Images must be smaller than 10 MB.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setImageDataUrl(typeof reader.result === 'string' ? reader.result : null);
-      setImageFileName(file.name);
-      setError(null);
-    };
-    reader.onerror = () => setError('Could not read that image.');
-    reader.readAsDataURL(file);
-  };
-
   // ── Triggers ───────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
-        if (editing) return;
         e.preventDefault();
         openWith();
       }
@@ -131,8 +108,8 @@ export function QuickCapture() {
   const handleSave = async () => {
     const trimmedUrl = url.trim();
     const trimmedTitle = title.trim();
-    if (!trimmedUrl && !note.trim() && !imageDataUrl) {
-      setError('Add a URL, note, or image.');
+    if (!trimmedUrl && !note.trim()) {
+      setError('Add a URL or a note.');
       return;
     }
     setSaving(true); setError(null);
@@ -141,6 +118,22 @@ export function QuickCapture() {
       const finalUrl = trimmedUrl
         ? (trimmedUrl.includes('://') ? trimmedUrl : `https://${trimmedUrl}`)
         : '';
+
+      // rule34 post → import tags/metadata via the server (needs one configured)
+      const booruId = parseRule34Id(finalUrl);
+      const { settings: s0 } = useSettingsStore.getState();
+      if (booruId !== null) {
+        if (!s0.syncEnabled || !s0.syncServerUrl) {
+          setError('Importing from rule34 needs a sync server (Settings → Sync).');
+          setSaving(false);
+          return;
+        }
+        const { post, tagTypes } = await getPost(s0.syncServerUrl, booruId);
+        await importFromBooru(post, tagTypes, collectionId || null);
+        setSaved(true);
+        setTimeout(() => { setOpen(false); reset(); }, 650);
+        return;
+      }
 
       // Preview-image metadata: a favicon always, and the page's real
       // og:image / title / description when a sync server is available
@@ -160,16 +153,15 @@ export function QuickCapture() {
         }
       }
 
-      const isImage = Boolean(imageDataUrl);
       await createBookmark({
-        type: isImage ? 'image' : note.trim() && !finalUrl ? 'note' : 'link',
-        title: trimmedTitle || metaTitle || imageFileName || domain || 'Untitled note',
+        type: note.trim() && !finalUrl ? 'note' : 'link',
+        title: trimmedTitle || metaTitle || domain || 'Untitled note',
         url: finalUrl,
         domain,
         note: note.trim(),
         description: metaDescription || undefined,
-        coverUrl: imageDataUrl ?? coverUrl,
-        favicon: isImage ? '🖼️' : faviconFor(domain),
+        coverUrl,
+        favicon: faviconFor(domain),
         collectionId: collectionId || null,
       } as Parameters<typeof createBookmark>[0]);
       setSaved(true);
@@ -239,44 +231,6 @@ export function QuickCapture() {
               <ClipboardPaste size={14} />
               Paste
             </button>
-          </div>
-          <div
-            className="relative flex min-h-24 items-center justify-center rounded-lg border border-dashed border-aurora-border bg-aurora-bg/40 text-xs text-aurora-text-muted hover:border-aurora-primary hover:text-aurora-text transition-colors"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const file = e.dataTransfer.files[0];
-              if (file) readImage(file);
-            }}
-          >
-            {imageDataUrl ? (
-              <>
-                <img src={imageDataUrl} alt="Selected upload" className="max-h-32 max-w-full rounded object-contain" />
-                <button
-                  type="button"
-                  className="absolute right-2 top-2 rounded-full bg-aurora-bg/80 p-1 text-aurora-text-muted hover:text-aurora-text"
-                  onClick={() => { setImageDataUrl(null); setImageFileName(''); }}
-                  aria-label="Remove image"
-                >
-                  <X size={13} />
-                </button>
-              </>
-            ) : (
-              <button type="button" className="flex items-center gap-2 px-4 py-3" onClick={() => imageInputRef.current?.click()}>
-                <ImagePlus size={17} /> Upload or drop an image
-              </button>
-            )}
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) readImage(file);
-                e.target.value = '';
-              }}
-            />
           </div>
           <input
             type="text"

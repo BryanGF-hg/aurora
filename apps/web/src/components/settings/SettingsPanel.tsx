@@ -3,26 +3,26 @@
 // Full-page settings with all AppSettings options
 // ═══════════════════════════════════════════════════════════════
 
-import { useRef, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   X,
   Palette,
-  SortAsc,
   HardDrive,
   Cloud,
   Sparkles,
   RotateCcw,
+  ChevronRight,
+  Eye,
+  EyeOff,
   Monitor,
   Moon,
   Sun,
   Keyboard,
-  Download,
-  Upload,
 } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settings-store';
-import { useUIStore } from '@/stores/ui-store';
 import { useSyncStore } from '@/stores/sync-store';
-import { RefreshCw, Check, AlertCircle } from 'lucide-react';
+import { usePreviewStore } from '@/stores/preview-store';
+import { RefreshCw, Check, AlertCircle, ImageOff } from 'lucide-react';
 import type {
   ThemeMode,
   DensityMode,
@@ -32,20 +32,20 @@ import type {
   SortDirection,
   SidebarMode,
   CardVisibility,
+  FontSize,
+  BookmarkClickAction,
 } from '@/types';
-import { DEFAULT_SETTINGS } from '@/types';
 import clsx from 'clsx';
 
 // ── Section config ─────────────────────────────────────────
-type SectionId = 'appearance' | 'sorting' | 'storage' | 'shortcuts' | 'sync' | 'ai';
+type SectionId = 'appearance' | 'storage' | 'shortcuts' | 'sync' | 'ai';
 
-const sections: { id: SectionId; label: string; icon: typeof Palette }[] = [
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'sorting', label: 'Sorting', icon: SortAsc },
-  { id: 'storage', label: 'Storage', icon: HardDrive },
-  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-  { id: 'sync', label: 'Sync', icon: Cloud },
-  { id: 'ai', label: 'AI', icon: Sparkles },
+const sections: { id: SectionId; label: string; icon: typeof Palette; keywords: string }[] = [
+  { id: 'appearance', label: 'Appearance', icon: Palette, keywords: 'theme dark light font size density default view cover position sidebar sort sorting direction tema fuente orden' },
+  { id: 'storage', label: 'Storage', icon: HardDrive, keywords: 'trash retention storage limit archive cache broken previews backup almacenamiento papelera' },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, keywords: 'keyboard shortcuts keys bindings atajos teclado' },
+  { id: 'sync', label: 'Sync', icon: Cloud, keywords: 'sync server account sincronizar servidor cuenta' },
+  { id: 'ai', label: 'AI', icon: Sparkles, keywords: 'ai auto tag model ollama inteligencia' },
 ];
 
 // ── Reusable sub-components ────────────────────────────────
@@ -184,47 +184,14 @@ const visibilityKeys: { key: keyof CardVisibility; label: string }[] = [
 // ═══════════════════════════════════════════════════════════════
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
-  const { settings, setSetting, setCardVisibility, importSettings, resetSection: resetSettingsSection } =
+  const { settings, setSetting, setCardVisibility, resetSection } =
     useSettingsStore();
   const [activeSection, setActiveSection] = useState<SectionId>('appearance');
-  const { setTheme, setDensity, setViewMode, setSidebarState } = useUIStore();
-  const applySetting = <K extends keyof typeof settings>(key: K, value: (typeof settings)[K]) => {
-    setSetting(key, value);
-    if (key === 'theme') setTheme(value as typeof settings.theme);
-    if (key === 'density') setDensity(value as typeof settings.density);
-    if (key === 'defaultViewMode') setViewMode(value as typeof settings.defaultViewMode);
-    if (key === 'sidebarMode') setSidebarState(value as typeof settings.sidebarMode);
-  };
-  const resetSection = (section: SectionId) => {
-    if (section === 'appearance') {
-      setTheme(DEFAULT_SETTINGS.theme);
-      setDensity(DEFAULT_SETTINGS.density);
-      setViewMode(DEFAULT_SETTINGS.defaultViewMode);
-      setSidebarState(DEFAULT_SETTINGS.sidebarMode);
-    }
-    resetSettingsSection(section === 'shortcuts' ? 'appearance' : section);
-  };
-  const importInputRef = useRef<HTMLInputElement>(null);
-
-  const exportSettings = () => {
-    const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'aurora-settings.json';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const importSettingsFile = async (file: File) => {
-    try {
-      const parsed: unknown = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid settings');
-      importSettings(parsed as Partial<typeof settings>);
-    } catch {
-      window.alert('Could not import settings. Choose a valid Aurora JSON file.');
-    }
-  };
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const visibleSections = q
+    ? sections.filter((s) => (s.label + ' ' + s.keywords).toLowerCase().includes(q))
+    : sections;
 
   // Listen for custom event from CommandPalette
   useEffect(() => {
@@ -248,7 +215,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
 
       {/* Panel */}
       <div
-        className="relative mx-auto my-auto w-[min(720px,calc(100vw-2rem))] h-[min(420px,calc(100vh-2rem))] min-h-0 rounded-xl border overflow-hidden flex flex-col md:flex-row"
+        className="relative mx-auto my-auto w-[90%] max-w-[720px] max-h-[80vh] rounded-xl border overflow-hidden flex flex-col md:flex-row"
         style={{
           backgroundColor: 'var(--aurora-bg)',
           borderColor: 'var(--aurora-border)',
@@ -276,7 +243,22 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             <X size={14} className="text-aurora-text-muted" />
           </button>
 
-          {sections.map(({ id, label, icon: Icon }) => (
+          {/* Settings search */}
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              const first = sections.find((s) =>
+                (s.label + ' ' + s.keywords).toLowerCase().includes(e.target.value.trim().toLowerCase()),
+              );
+              if (first && e.target.value.trim()) setActiveSection(first.id);
+            }}
+            placeholder="Search settings…"
+            className="hidden md:block w-full mb-1 px-2.5 py-1.5 text-xs rounded-md bg-aurora-surface border border-aurora-border text-aurora-text placeholder:text-aurora-text-muted outline-none focus:border-aurora-primary"
+          />
+
+          {visibleSections.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setActiveSection(id)}
@@ -294,7 +276,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </nav>
 
         {/* Content area */}
-        <div className="flex-1 min-h-0 overflow-y-auto aurora-scrollable p-4 md:p-6">
+        <div className="flex-1 overflow-y-auto aurora-scrollable p-4 md:p-6">
           {/* Section header */}
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-base font-semibold text-aurora-text capitalize">
@@ -318,7 +300,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 <SettingRow label="Theme" description="Color scheme">
                   <SegmentedControl<ThemeMode>
                     value={settings.theme}
-                    onChange={(v) => applySetting('theme', v)}
+                    onChange={(v) => setSetting('theme', v)}
                     options={[
                       { value: 'dark', label: 'Dark', icon: Moon },
                       { value: 'light', label: 'Light', icon: Sun },
@@ -330,7 +312,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 <SettingRow label="Density" description="Content spacing">
                   <SegmentedControl<DensityMode>
                     value={settings.density}
-                    onChange={(v) => applySetting('density', v)}
+                    onChange={(v) => setSetting('density', v)}
                     options={[
                       { value: 'compact', label: 'Compact' },
                       { value: 'normal', label: 'Normal' },
@@ -339,10 +321,34 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                   />
                 </SettingRow>
 
+                <SettingRow label="Font size" description="Interface text scale">
+                  <SegmentedControl<FontSize>
+                    value={settings.fontSize}
+                    onChange={(v) => setSetting('fontSize', v)}
+                    options={[
+                      { value: 'sm', label: 'Small' },
+                      { value: 'md', label: 'Medium' },
+                      { value: 'lg', label: 'Large' },
+                    ]}
+                  />
+                </SettingRow>
+
+                <SettingRow label="On bookmark click" description="What a single click does">
+                  <SegmentedControl<BookmarkClickAction>
+                    value={settings.bookmarkClickAction}
+                    onChange={(v) => setSetting('bookmarkClickAction', v)}
+                    options={[
+                      { value: 'inspector', label: 'Inspector' },
+                      { value: 'preview', label: 'Preview' },
+                      { value: 'newtab', label: 'New tab' },
+                    ]}
+                  />
+                </SettingRow>
+
                 <SettingRow label="Default view" description="Preferred layout">
                   <SegmentedControl<ViewMode>
                     value={settings.defaultViewMode}
-                    onChange={(v) => applySetting('defaultViewMode', v)}
+                    onChange={(v) => setSetting('defaultViewMode', v)}
                     options={[
                       { value: 'list', label: 'List' },
                       { value: 'cards', label: 'Cards' },
@@ -356,7 +362,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 <SettingRow label="Cover position" description="Image placement on cards">
                   <SegmentedControl<CoverPosition>
                     value={settings.coverPosition}
-                    onChange={(v) => applySetting('coverPosition', v)}
+                    onChange={(v) => setSetting('coverPosition', v)}
                     options={[
                       { value: 'top', label: 'Top' },
                       { value: 'left', label: 'Left' },
@@ -368,7 +374,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                 <SettingRow label="Sidebar" description="Sidebar display mode">
                   <SegmentedControl<SidebarMode>
                     value={settings.sidebarMode}
-                    onChange={(v) => applySetting('sidebarMode', v)}
+                    onChange={(v) => setSetting('sidebarMode', v)}
                     options={[
                       { value: 'expanded', label: 'Full' },
                       { value: 'collapsed', label: 'Icons' },
@@ -417,12 +423,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     ))}
                   </div>
                 </div>
-              </>
-            )}
 
-            {/* ── Sorting ────────────────────────────── */}
-            {activeSection === 'sorting' && (
-              <>
+                {/* Sorting (merged into Appearance) */}
                 <SettingRow label="Sort by" description="Default field for ordering">
                   <select
                     value={settings.sortField}
@@ -456,37 +458,6 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             {/* ── Storage ────────────────────────────── */}
             {activeSection === 'storage' && (
               <>
-                <div className="py-3">
-                  <p className="text-sm text-aurora-text">Settings backup</p>
-                  <p className="text-2xs text-aurora-text-muted mt-0.5 mb-2">
-                    Save or restore your Aurora preferences as JSON.
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={exportSettings}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs bg-aurora-surface border border-aurora-border text-aurora-text-secondary hover:text-aurora-text"
-                    >
-                      <Download size={13} /> Export
-                    </button>
-                    <button
-                      onClick={() => importInputRef.current?.click()}
-                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs bg-aurora-surface border border-aurora-border text-aurora-text-secondary hover:text-aurora-text"
-                    >
-                      <Upload size={13} /> Import
-                    </button>
-                    <input
-                      ref={importInputRef}
-                      type="file"
-                      accept="application/json,.json"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void importSettingsFile(file);
-                        e.target.value = '';
-                      }}
-                    />
-                  </div>
-                </div>
                 <SettingRow
                   label="Trash retention"
                   description="Days before auto-deleting trashed items (0 = never)"
@@ -513,6 +484,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
                     suffix="MB"
                   />
                 </SettingRow>
+
+                <RegeneratePreviews />
 
                 <div className="py-3">
                   <button
@@ -644,6 +617,32 @@ function Kbd({ children }: { children: React.ReactNode }) {
     <kbd className="min-w-[22px] text-center px-1.5 py-0.5 rounded-md text-2xs font-mono bg-aurora-surface border border-aurora-border text-aurora-text-secondary">
       {children}
     </kbd>
+  );
+}
+
+function RegeneratePreviews() {
+  const { brokenIds, regenerating, lastResult, regenerateBroken } = usePreviewStore();
+  const count = brokenIds.size;
+  return (
+    <div className="py-3 border-t" style={{ borderColor: 'var(--aurora-border)' }}>
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm text-aurora-text">Broken image previews</p>
+          <p className="text-2xs text-aurora-text-muted">
+            {count > 0 ? `${count} preview${count === 1 ? '' : 's'} failed to load` : 'No broken previews detected'}
+            {lastResult && ` · last run: ${lastResult.fixed} refetched, ${lastResult.fallback} placeholder`}
+          </p>
+        </div>
+        <button
+          onClick={() => regenerateBroken()}
+          disabled={regenerating || count === 0}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-aurora-surface-hover text-aurora-text-secondary hover:text-aurora-text disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {regenerating ? <RefreshCw size={13} className="animate-spin" /> : <ImageOff size={13} />}
+          {regenerating ? 'Regenerating…' : 'Regenerate'}
+        </button>
+      </div>
+    </div>
   );
 }
 

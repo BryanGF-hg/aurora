@@ -9,14 +9,13 @@ import {
   Maximize2,
   SidebarOpen,
   SidebarClose,
-  Sun,
-  Moon,
+  PanelRightOpen,
+  PanelRightClose,
   SlidersHorizontal,
 } from 'lucide-react';
 import { useUIStore, type ViewMode } from '@/stores/ui-store';
 import { useFilterStore } from '@/stores/filter-store';
-import { FilterBar } from '@/components/content/FilterBar';
-import { isFiltering } from '@/components/content/filter-types';
+import { FilterBar, isFiltering } from '@/components/content/FilterBar';
 import clsx from 'clsx';
 
 const viewModes: { mode: ViewMode; icon: typeof List; label: string }[] = [
@@ -31,11 +30,12 @@ export function Topbar() {
   const {
     sidebarState,
     toggleSidebar,
-    theme,
-    setTheme,
     viewMode,
     setViewMode,
+    inspectorOpen,
+    toggleInspector,
     searchQuery,
+    setSearchQuery,
     setMobileMenuOpen,
     setCommandPaletteOpen,
     filterBarOpen,
@@ -188,19 +188,18 @@ export function Topbar() {
         <Plus size={16} />
       </button>
 
-      {/* Theme toggle */}
+      {/* Inspector toggle (desktop) */}
       <button
-        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        className="p-2 rounded-aurora hover:bg-aurora-surface-hover transition-colors duration-120"
-        aria-label="Toggle theme"
+        onClick={toggleInspector}
+        className="hidden lg:flex p-2 rounded-aurora hover:bg-aurora-surface-hover transition-colors duration-120"
+        aria-label={inspectorOpen ? 'Close inspector' : 'Open inspector'}
       >
-        {theme === 'dark' ? (
-          <Sun size={16} className="text-aurora-text-secondary" />
+        {inspectorOpen ? (
+          <PanelRightClose size={16} className="text-aurora-text-secondary" />
         ) : (
-          <Moon size={16} className="text-aurora-text-secondary" />
+          <PanelRightOpen size={16} className="text-aurora-text-secondary" />
         )}
       </button>
-
     </header>
   );
 }

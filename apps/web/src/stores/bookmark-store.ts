@@ -6,7 +6,8 @@
 import { create } from 'zustand';
 import type { Bookmark, NavigationTarget, CreateInput } from '@/types';
 import { bookmarkRepository, collectionRepository, type BookmarkFilters } from '@/database';
-import { useUIStore } from '@/stores/ui-store';
+import { useTagStore } from './tag-store';
+import type { BooruPost } from '@/lib/booru-client';
 
 interface BookmarkState {
   // Data
@@ -29,6 +30,12 @@ interface BookmarkState {
   navigateTo: (target: NavigationTarget) => Promise<void>;
   selectBookmark: (bookmark: Bookmark | null) => void;
   createBookmark: (input: CreateInput<Bookmark>) => Promise<Bookmark>;
+  /** Create a bookmark from a rule34/booru post, upserting its tags. */
+  importFromBooru: (
+    post: BooruPost,
+    tagTypes?: Record<string, string>,
+    collectionId?: string | null,
+  ) => Promise<Bookmark>;
   updateBookmark: (id: string, changes: Partial<Bookmark>) => Promise<void>;
   deleteBookmark: (id: string) => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;
@@ -88,7 +95,6 @@ export const useBookmarkStore = create<BookmarkState>((set, get) => ({
   },
 
   navigateTo: async (target) => {
-    useUIStore.getState().setInspectorOpen(false);
     set({ currentNav: target, isLoading: true, selectedBookmark: null });
     try {
       const filters = await navToFilters(target);
@@ -103,6 +109,25 @@ export const useBookmarkStore = create<BookmarkState>((set, get) => ({
 
   createBookmark: async (input) => {
     const bookmark = await bookmarkRepository.create(input);
+    await get().loadBookmarks();
+    return bookmark;
+  },
+
+  importFromBooru: async (post, tagTypes, collectionId = null) => {
+    const tagIds = await useTagStore.getState().ensureTags(post.tags, tagTypes);
+    const bookmark = await bookmarkRepository.create({
+      type: 'image',
+      title: `rule34 #${post.id}`,
+      url: post.source,
+      domain: 'rule34.xxx',
+      note: '',
+      coverUrl: post.sampleUrl || post.previewUrl,
+      favicon: '🔞',
+      tagIds,
+      collectionId,
+      isFavorite: false,
+      status: 'active',
+    } as CreateInput<Bookmark>);
     await get().loadBookmarks();
     return bookmark;
   },

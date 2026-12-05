@@ -47,7 +47,6 @@ export interface Bookmark extends BaseEntity {
 
   // AI & enrichment (future)
   aiTags: string[];
-  aiSummary?: string;
   ocrText: string;
 
   // Trash
@@ -113,6 +112,8 @@ export type SortField = 'title' | 'createdAt' | 'updatedAt' | 'domain' | 'lastVi
 export type SortDirection = 'asc' | 'desc';
 export type CoverPosition = 'left' | 'right' | 'top';
 export type SidebarMode = 'expanded' | 'collapsed' | 'hidden';
+export type FontSize = 'sm' | 'md' | 'lg';
+export type BookmarkClickAction = 'inspector' | 'newtab' | 'preview';
 
 export interface CardVisibility {
   cover: boolean;
@@ -129,8 +130,10 @@ export interface AppSettings {
   // Appearance
   theme: ThemeMode;
   density: DensityMode;
+  fontSize: FontSize;
   defaultViewMode: ViewMode;
   coverPosition: CoverPosition;
+  bookmarkClickAction: BookmarkClickAction;
   cardVisibility: CardVisibility;
 
   // Sidebar
@@ -161,8 +164,10 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   density: 'normal',
+  fontSize: 'md',
   defaultViewMode: 'cards',
   coverPosition: 'top',
+  bookmarkClickAction: 'inspector',
   cardVisibility: {
     cover: true,
     title: true,

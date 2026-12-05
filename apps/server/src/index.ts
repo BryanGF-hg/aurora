@@ -17,6 +17,7 @@ import {
   type WireRecord,
 } from './lib/sync-engine';
 import { db, records } from './db/client';
+import { fetchPost, searchPosts, classifyTags, fetchArtistLinks } from './lib/booru';
 
 const PORT = Number(process.env.PORT ?? 4319);
 const HOST = process.env.HOST ?? '0.0.0.0';
@@ -79,6 +80,37 @@ app.post<{ Body: { changes?: ChangeSet } }>('/sync/push', async (req, reply) => 
   }
   const result = pushChanges(changes);
   return { serverTime: Date.now(), ...result };
+});
+
+// ── Booru import (rule34 via server; avoids browser CORS) ────
+app.get<{ Querystring: { id?: string; classify?: string } }>('/booru/post', async (req, reply) => {
+  const id = Number(req.query.id);
+  if (!Number.isFinite(id)) return reply.code(400).send({ error: 'numeric id required' });
+  try {
+    const post = await fetchPost(id);
+    if (!post) return reply.code(404).send({ error: 'post not found' });
+    const tagTypes = req.query.classify === '0' ? undefined : await classifyTags(post.tags);
+    return { post, tagTypes };
+  } catch (err) {
+    return reply.code(502).send({ error: err instanceof Error ? err.message : 'booru fetch failed' });
+  }
+});
+
+app.get<{ Querystring: { tags?: string; limit?: string; pid?: string } }>('/booru/search', async (req, reply) => {
+  const tags = req.query.tags?.trim();
+  if (!tags) return reply.code(400).send({ error: 'tags required' });
+  try {
+    const posts = await searchPosts(tags, Number(req.query.limit ?? 20), Number(req.query.pid ?? 0));
+    return { posts };
+  } catch (err) {
+    return reply.code(502).send({ error: err instanceof Error ? err.message : 'booru search failed' });
+  }
+});
+
+app.get<{ Querystring: { name?: string } }>('/booru/artist', async (req, reply) => {
+  const name = req.query.name?.trim();
+  if (!name) return reply.code(400).send({ error: 'name required' });
+  return fetchArtistLinks(name);
 });
 
 // ── Capture: create a bookmark server-side (browser extension) ─
