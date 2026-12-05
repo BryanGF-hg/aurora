@@ -70,6 +70,10 @@ async function navToFilters(nav: NavigationTarget): Promise<BookmarkFilters> {
       return { status: 'active', folderId: nav.id };
     case 'tag':
       return { status: 'active', tagId: nav.id };
+    case 'bookmarkType':
+      return { status: 'active', type: nav.bookmarkType };
+    case 'noTags':
+      return { status: 'active', noTags: true };
   }
 }
 

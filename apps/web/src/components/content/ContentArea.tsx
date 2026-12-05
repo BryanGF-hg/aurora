@@ -3,7 +3,7 @@
 // Multi-select, eagle-eye, configurable cards, filter bar
 // ═══════════════════════════════════════════════════════════════
 
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   ExternalLink,
   Star,
@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { HoverActions } from './HoverActions';
 import { ContextMenu } from './ContextMenu';
-import { useContextAction } from '@/hooks/useContextAction';
+import { ShareDialog } from '../sharing/ShareDialog';
+import { useLongPress } from '@/hooks/useLongPress';
 import { useUIStore } from '@/stores/ui-store';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useTagStore } from '@/stores/tag-store';
@@ -35,7 +36,7 @@ import {
   showDropIndicator,
   hideAllDropIndicators,
 } from '@/lib/dnd';
-import { fallbackThumb } from '@/lib/preview';
+import { richThumb } from '@/lib/preview';
 import { type ActiveFilters, isFiltering } from './FilterBar';
 
 // Single-click behavior, configurable in Settings → Appearance.
@@ -57,7 +58,7 @@ function handleCoverError(e: React.SyntheticEvent<HTMLImageElement>, bm: Bookmar
   const img = e.currentTarget;
   if (img.dataset.fallback === '1') return; // already swapped — avoid loops
   img.dataset.fallback = '1';
-  img.src = fallbackThumb(bm.domain || bm.title || '?');
+  img.src = richThumb(bm.domain || '', bm.title || '?');
   usePreviewStore.getState().markBroken(bm.id);
 }
 import { BatchToolbar } from './BatchToolbar';
@@ -166,6 +167,11 @@ function BookmarkCard({
   const isSelected = selectedIds.has(bookmark.id);
   const showCover = visibility.cover && !!bookmark.coverUrl;
 
+  const openCtx = useCallback((pos: { x: number; y: number }) => {
+    window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: pos } }));
+  }, [bookmark]);
+  const longPress = useLongPress(openCtx);
+
   const handleClick = (e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -198,25 +204,22 @@ function BookmarkCard({
   return (
     <div
       className={clsx(
-        'group rounded-lg border p-3 transition-all duration-120 cursor-pointer select-none',
+        'group rounded-lg border transition-all duration-120 cursor-pointer select-none',
         isSelected
           ? 'border-aurora-primary bg-aurora-primary/5'
           : 'hover:border-aurora-border-strong',
       )}
       style={{
+        padding: 'var(--aurora-density-card-p)',
         backgroundColor: isSelected
           ? undefined
           : 'var(--aurora-surface)',
         borderColor: isSelected ? undefined : 'var(--aurora-border)',
       }}
       onClick={handleClick}
-      onDoubleClick={(e) => {
-        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
-      }}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
-      }}
+      onDoubleClick={(e) => openCtx({ x: e.clientX, y: e.clientY })}
+      onContextMenu={(e) => { e.preventDefault(); openCtx({ x: e.clientX, y: e.clientY }); }}
+      {...longPress}
     >
       {showCover && coverPosition === 'top' && (
         <img
@@ -287,6 +290,11 @@ function BookmarkListItem({
   const { selectedIds, toggle, rangeTo, isSelecting } = useSelectionStore();
   const isSelected = selectedIds.has(bookmark.id);
 
+  const openCtx = useCallback((pos: { x: number; y: number }) => {
+    window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: pos } }));
+  }, [bookmark]);
+  const longPress = useLongPress(openCtx);
+
   const handleClick = (e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -304,19 +312,16 @@ function BookmarkListItem({
   return (
     <div
       className={clsx(
-        'group flex items-center gap-3 px-3 py-2 rounded-aurora transition-colors duration-120 cursor-pointer select-none',
+        'group flex items-center gap-3 px-3 rounded-aurora transition-colors duration-120 cursor-pointer select-none',
         isSelected
           ? 'bg-aurora-primary/10'
           : 'hover:bg-aurora-surface-hover',
       )}
+      style={{ paddingTop: 'var(--aurora-density-py)', paddingBottom: 'var(--aurora-density-py)' }}
       onClick={handleClick}
-      onDoubleClick={(e) => {
-        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
-      }}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: { x: e.clientX, y: e.clientY } } }));
-      }}
+      onDoubleClick={(e) => openCtx({ x: e.clientX, y: e.clientY })}
+      {...longPress}
+      onContextMenu={(e) => { e.preventDefault(); openCtx({ x: e.clientX, y: e.clientY }); }}
     >
       <SelectionCheckbox id={bookmark.id} orderedIds={orderedIds} />
       <span className="text-base">{bookmark.favicon}</span>
@@ -406,61 +411,14 @@ function EagleEyeGrid({
               endDrag();
             }}
             onDragEnd={() => endDrag()}
-            className={clsx(
-              'group rounded-lg border overflow-hidden cursor-pointer select-none transition-all duration-120',
-              isSelected
-                ? 'border-aurora-primary ring-1 ring-aurora-primary/30'
-                : 'border-aurora-border hover:border-aurora-border-strong',
-            )}
-            style={{
-              backgroundColor: 'var(--aurora-surface)',
-              minHeight: `${thumbSize}px`,
-            }}
-            onClick={(e) => handleClick(bm, e)}
-            onDoubleClick={() => openBookmark(bm)}
           >
-            {/* Cover: preview image when saved, else favicon */}
-            <div
-              className="w-full flex items-center justify-center overflow-hidden"
-              style={{
-                height: `${Math.max(thumbSize * 0.6, 40)}px`,
-                backgroundColor: 'var(--aurora-surface-hover)',
-              }}
-            >
-              {bm.coverUrl ? (
-                <img
-                  src={bm.coverUrl}
-                  alt=""
-                  draggable={false}
-                  loading="lazy"
-                  className="w-full h-full object-cover"
-                  onError={(e) => handleCoverError(e, bm)}
-                />
-              ) : (
-                <span style={{ fontSize: compact ? '1.2rem' : '2rem' }}>{bm.favicon}</span>
-              )}
-            </div>
-            {/* Compact metadata */}
-            {!compact && (
-              <div className="p-1.5">
-                <p className="text-2xs font-medium text-aurora-text leading-tight aurora-truncate">
-                  {bm.title}
-                </p>
-                <p className="text-2xs text-aurora-text-muted font-mono aurora-truncate mt-0.5">
-                  {bm.domain}
-                </p>
-              </div>
-            )}
-            {compact && (
-              <div className="px-1 py-0.5">
-                <p
-                  className="text-aurora-text leading-none aurora-truncate"
-                  style={{ fontSize: '0.55rem' }}
-                >
-                  {bm.title}
-                </p>
-              </div>
-            )}
+            <EagleEyeItem
+              bookmark={bm}
+              thumbSize={thumbSize}
+              compact={compact}
+              isSelected={isSelected}
+              onClick={(e) => handleClick(bm, e)}
+            />
           </div>
         );
       })}
@@ -482,7 +440,204 @@ function getNavTitle(
     case 'collection': return 'Collection';
     case 'folder': return 'Folder';
     case 'tag': return 'Tag';
+    case 'bookmarkType': {
+      const labels: Record<string, string> = {
+        link: 'Links', note: 'Notes', image: 'Images',
+        video: 'Videos', pdf: 'PDFs', file: 'Files',
+      };
+      return labels[nav.bookmarkType] ?? nav.bookmarkType;
+    }
+    case 'noTags': return 'Without tags';
   }
+}
+
+// ── Eagle-eye item (uses hooks for long-press) ──────────────
+function EagleEyeItem({
+  bookmark, thumbSize, compact, isSelected, onClick,
+}: {
+  bookmark: Bookmark; thumbSize: number; compact: boolean;
+  isSelected: boolean; onClick: (e: React.MouseEvent) => void;
+}) {
+  const openCtx = useCallback((pos: { x: number; y: number }) => {
+    window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: pos } }));
+  }, [bookmark]);
+  const longPress = useLongPress(openCtx);
+
+  return (
+    <div
+      className={clsx(
+        'group rounded-lg border overflow-hidden cursor-pointer select-none transition-all duration-120',
+        isSelected
+          ? 'border-aurora-primary ring-1 ring-aurora-primary/30'
+          : 'border-aurora-border hover:border-aurora-border-strong',
+      )}
+      style={{
+        backgroundColor: 'var(--aurora-surface)',
+        minHeight: `${thumbSize}px`,
+      }}
+      onClick={onClick}
+      onDoubleClick={(e) => openCtx({ x: e.clientX, y: e.clientY })}
+      onContextMenu={(e) => { e.preventDefault(); openCtx({ x: e.clientX, y: e.clientY }); }}
+      {...longPress}
+    >
+      <div
+        className="w-full flex items-center justify-center overflow-hidden"
+        style={{
+          height: `${Math.max(thumbSize * 0.6, 40)}px`,
+          backgroundColor: 'var(--aurora-surface-hover)',
+        }}
+      >
+        {bookmark.coverUrl ? (
+          <img
+            src={bookmark.coverUrl}
+            alt=""
+            draggable={false}
+            loading="lazy"
+            className="w-full h-full object-cover"
+            onError={(e) => handleCoverError(e, bookmark)}
+          />
+        ) : (
+          <span style={{ fontSize: compact ? '1.2rem' : '2rem' }}>{bookmark.favicon}</span>
+        )}
+      </div>
+      {!compact && (
+        <div className="p-1.5">
+          <p className="text-2xs font-medium text-aurora-text leading-tight aurora-truncate">
+            {bookmark.title}
+          </p>
+          <p className="text-2xs text-aurora-text-muted font-mono aurora-truncate mt-0.5">
+            {bookmark.domain}
+          </p>
+        </div>
+      )}
+      {compact && (
+        <div className="px-1 py-0.5">
+          <p className="text-aurora-text leading-none aurora-truncate" style={{ fontSize: '0.55rem' }}>
+            {bookmark.title}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Headline item (uses hooks for long-press) ───────────────
+function HeadlineItem({ bookmark, orderedIds }: { bookmark: Bookmark; orderedIds: string[] }) {
+  const openCtx = useCallback((pos: { x: number; y: number }) => {
+    window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: pos } }));
+  }, [bookmark]);
+  const longPress = useLongPress(openCtx);
+
+  return (
+    <div
+      className="group flex items-start gap-3 px-3 rounded-aurora cursor-pointer select-none hover:bg-aurora-surface-hover transition-colors"
+      style={{ paddingTop: 'var(--aurora-density-py)', paddingBottom: 'var(--aurora-density-py)' }}
+      onClick={() => {
+        if (useSelectionStore.getState().isSelecting) {
+          useSelectionStore.getState().toggle(bookmark.id);
+        } else {
+          activateBookmark(bookmark);
+        }
+      }}
+      onDoubleClick={(e) => openCtx({ x: e.clientX, y: e.clientY })}
+      onContextMenu={(e) => { e.preventDefault(); openCtx({ x: e.clientX, y: e.clientY }); }}
+      {...longPress}
+    >
+      <SelectionCheckbox id={bookmark.id} orderedIds={orderedIds} />
+      <span className="text-base mt-0.5">{bookmark.favicon}</span>
+      <div className="flex-1 min-w-0">
+        <h3 className="text-sm font-medium text-aurora-text aurora-truncate">
+          {bookmark.title}
+        </h3>
+        {bookmark.description && (
+          <p className="text-xs text-aurora-text-muted mt-0.5 line-clamp-2">
+            {bookmark.description}
+          </p>
+        )}
+        {bookmark.excerpt && !bookmark.description && (
+          <p className="text-xs text-aurora-text-muted mt-0.5 line-clamp-2">
+            {bookmark.excerpt}
+          </p>
+        )}
+        <div className="flex items-center gap-2 mt-1.5">
+          <span className="text-2xs text-aurora-text-muted font-mono">
+            {bookmark.domain}
+          </span>
+          <span className="text-aurora-border">·</span>
+          <span className="text-2xs text-aurora-text-muted">
+            {new Date(bookmark.createdAt).toLocaleDateString()}
+          </span>
+          {bookmark.tagIds.length > 0 && (
+            <>
+              <span className="text-aurora-border">·</span>
+              <TagList tagIds={bookmark.tagIds} max={3} />
+            </>
+          )}
+        </div>
+      </div>
+      {bookmark.isFavorite && (
+        <Star size={12} className="text-aurora-warning fill-aurora-warning mt-1 shrink-0" />
+      )}
+    </div>
+  );
+}
+
+// ── Moodboard item (uses hooks for long-press) ──────────────
+function MoodboardItem({ bookmark, orderedIds }: { bookmark: Bookmark; orderedIds: string[] }) {
+  const openCtx = useCallback((pos: { x: number; y: number }) => {
+    window.dispatchEvent(new CustomEvent('aurora:context-menu', { detail: { bookmark, position: pos } }));
+  }, [bookmark]);
+  const longPress = useLongPress(openCtx);
+  const idx = orderedIds.indexOf(bookmark.id);
+
+  return (
+    <div
+      className="break-inside-avoid rounded-lg border overflow-hidden cursor-pointer select-none group transition-all hover:border-aurora-border-strong"
+      style={{
+        backgroundColor: 'var(--aurora-surface)',
+        borderColor: 'var(--aurora-border)',
+      }}
+      onClick={() => {
+        if (useSelectionStore.getState().isSelecting) {
+          useSelectionStore.getState().toggle(bookmark.id);
+        } else {
+          activateBookmark(bookmark);
+        }
+      }}
+      onDoubleClick={(e) => openCtx({ x: e.clientX, y: e.clientY })}
+      onContextMenu={(e) => { e.preventDefault(); openCtx({ x: e.clientX, y: e.clientY }); }}
+      {...longPress}
+    >
+      <div
+        className="w-full flex items-center justify-center overflow-hidden"
+        style={{
+          height: `${100 + (idx % 4) * 40}px`,
+          backgroundColor: 'var(--aurora-surface-hover)',
+        }}
+      >
+        {bookmark.coverUrl ? (
+          <img
+            src={bookmark.coverUrl}
+            alt=""
+            draggable={false}
+            loading="lazy"
+            className="w-full h-full object-cover"
+            onError={(e) => handleCoverError(e, bookmark)}
+          />
+        ) : (
+          <span className="text-3xl">{bookmark.favicon}</span>
+        )}
+      </div>
+      <div className="p-2">
+        <p className="text-xs font-medium text-aurora-text leading-tight aurora-truncate">
+          {bookmark.title}
+        </p>
+        <p className="text-2xs text-aurora-text-muted font-mono mt-0.5">
+          {bookmark.domain}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 // ── Empty state ─────────────────────────────────────────────
@@ -648,13 +803,23 @@ export function ContentArea() {
     position: { x: number; y: number };
   } | null>(null);
 
+  // Share dialog state
+  const [shareBookmark, setShareBookmark] = useState<Bookmark | null>(null);
+
   useEffect(() => {
     const handler = (e: Event) => {
       const { bookmark, position } = (e as CustomEvent).detail;
       setCtxMenu({ bookmark, position });
     };
+    const shareHandler = (e: Event) => {
+      setShareBookmark((e as CustomEvent).detail);
+    };
     window.addEventListener('aurora:context-menu', handler);
-    return () => window.removeEventListener('aurora:context-menu', handler);
+    window.addEventListener('aurora:share-bookmark', shareHandler);
+    return () => {
+      window.removeEventListener('aurora:context-menu', handler);
+      window.removeEventListener('aurora:share-bookmark', shareHandler);
+    };
   }, []);
 
   if (isLoading) {
@@ -704,7 +869,7 @@ export function ContentArea() {
       {filtered.length === 0 ? (
         <EmptyState nav={currentNav} filtered={isFiltering(filters)} />
       ) : viewMode === 'list' ? (
-        <div className="space-y-0.5">
+        <div className="flex flex-col" style={{ gap: 'var(--aurora-density-gap)' }}>
           {filtered.map((bm, i) => (
             <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
               <BookmarkListItem
@@ -715,7 +880,7 @@ export function ContentArea() {
           ))}
         </div>
       ) : viewMode === 'cards' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" style={{ gap: 'var(--aurora-density-grid-gap)' }}>
           {filtered.map((bm, i) => (
             <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
               <BookmarkCard
@@ -734,110 +899,18 @@ export function ContentArea() {
           collectionId={currentCollectionId}
         />
       ) : viewMode === 'headlines' ? (
-        <div className="space-y-0.5">
+        <div className="flex flex-col" style={{ gap: 'var(--aurora-density-gap)' }}>
           {filtered.map((bm, i) => (
             <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
-            <div
-              className="group flex items-start gap-3 px-3 py-3 rounded-aurora cursor-pointer select-none hover:bg-aurora-surface-hover transition-colors"
-              onClick={() => {
-                if (useSelectionStore.getState().isSelecting) {
-                  useSelectionStore.getState().toggle(bm.id);
-                } else {
-                  activateBookmark(bm);
-                }
-              }}
-              onDoubleClick={() => openBookmark(bm)}
-            >
-              <SelectionCheckbox id={bm.id} orderedIds={orderedIds} />
-              <span className="text-base mt-0.5">{bm.favicon}</span>
-              <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-medium text-aurora-text aurora-truncate">
-                  {bm.title}
-                </h3>
-                {bm.description && (
-                  <p className="text-xs text-aurora-text-muted mt-0.5 line-clamp-2">
-                    {bm.description}
-                  </p>
-                )}
-                {bm.excerpt && !bm.description && (
-                  <p className="text-xs text-aurora-text-muted mt-0.5 line-clamp-2">
-                    {bm.excerpt}
-                  </p>
-                )}
-                <div className="flex items-center gap-2 mt-1.5">
-                  <span className="text-2xs text-aurora-text-muted font-mono">
-                    {bm.domain}
-                  </span>
-                  <span className="text-aurora-border">·</span>
-                  <span className="text-2xs text-aurora-text-muted">
-                    {new Date(bm.createdAt).toLocaleDateString()}
-                  </span>
-                  {bm.tagIds.length > 0 && (
-                    <>
-                      <span className="text-aurora-border">·</span>
-                      <TagList tagIds={bm.tagIds} max={3} />
-                    </>
-                  )}
-                </div>
-              </div>
-              {bm.isFavorite && (
-                <Star size={12} className="text-aurora-warning fill-aurora-warning mt-1 shrink-0" />
-              )}
-            </div>
+              <HeadlineItem bookmark={bm} orderedIds={orderedIds} />
             </DraggableBookmark>
           ))}
         </div>
       ) : viewMode === 'moodboard' ? (
-        <div
-          className="columns-2 sm:columns-3 lg:columns-4 gap-3 space-y-3"
-        >
+        <div className="columns-2 sm:columns-3 lg:columns-4 gap-3 space-y-3">
           {filtered.map((bm, i) => (
             <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
-              <div
-                className="break-inside-avoid rounded-lg border overflow-hidden cursor-pointer select-none group transition-all hover:border-aurora-border-strong"
-                style={{
-                  backgroundColor: 'var(--aurora-surface)',
-                  borderColor: 'var(--aurora-border)',
-                }}
-                onClick={() => {
-                  if (useSelectionStore.getState().isSelecting) {
-                    useSelectionStore.getState().toggle(bm.id);
-                  } else {
-                    activateBookmark(bm);
-                  }
-                }}
-                onDoubleClick={() => openBookmark(bm)}
-              >
-                {/* Cover area: preview image when saved, else favicon */}
-                <div
-                  className="w-full flex items-center justify-center overflow-hidden"
-                  style={{
-                    height: `${100 + (i % 4) * 40}px`,
-                    backgroundColor: 'var(--aurora-surface-hover)',
-                  }}
-                >
-                  {bm.coverUrl ? (
-                    <img
-                      src={bm.coverUrl}
-                      alt=""
-                      draggable={false}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                      onError={(e) => handleCoverError(e, bm)}
-                    />
-                  ) : (
-                    <span className="text-3xl">{bm.favicon}</span>
-                  )}
-                </div>
-                <div className="p-2">
-                  <p className="text-xs font-medium text-aurora-text leading-tight aurora-truncate">
-                    {bm.title}
-                  </p>
-                  <p className="text-2xs text-aurora-text-muted font-mono mt-0.5">
-                    {bm.domain}
-                  </p>
-                </div>
-              </div>
+              <MoodboardItem bookmark={bm} orderedIds={orderedIds} />
             </DraggableBookmark>
           ))}
         </div>
@@ -852,6 +925,14 @@ export function ContentArea() {
           bookmark={ctxMenu.bookmark}
           position={ctxMenu.position}
           onClose={() => setCtxMenu(null)}
+        />
+      )}
+
+      {/* Share dialog */}
+      {shareBookmark && (
+        <ShareDialog
+          bookmark={shareBookmark}
+          onClose={() => setShareBookmark(null)}
         />
       )}
     </div>

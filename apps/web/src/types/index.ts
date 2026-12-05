@@ -49,6 +49,9 @@ export interface Bookmark extends BaseEntity {
   aiTags: string[];
   ocrText: string;
 
+  // Sharing
+  shareConfig: ShareConfig;
+
   // Trash
   trashedAt: number | null;
 }
@@ -339,7 +342,9 @@ export type NavigationTarget =
   | { type: 'trash' }
   | { type: 'collection'; id: string }
   | { type: 'folder'; id: string }
-  | { type: 'tag'; id: string };
+  | { type: 'tag'; id: string }
+  | { type: 'bookmarkType'; bookmarkType: BookmarkType }
+  | { type: 'noTags' };
 
 // ── Web Archive ─────────────────────────────────────────────
 export interface WebArchive extends BaseEntity {

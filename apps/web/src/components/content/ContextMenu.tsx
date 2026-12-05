@@ -15,6 +15,7 @@ import {
   Trash2,
   Archive,
   FolderInput,
+  Share2,
 } from 'lucide-react';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { openBookmark } from './ContentArea';
@@ -39,6 +40,7 @@ const MENU_ITEMS: {
   { id: 'favorite', label: 'Toggle favorite', icon: Star },
   { id: 'tags', label: 'Edit tags', icon: Tags },
   { id: 'edit', label: 'Edit', icon: Pencil },
+  { id: 'share', label: 'Share', icon: Share2 },
   { id: 'move', label: 'Move to collection', icon: FolderInput },
   { id: 'archive', label: 'Archive', icon: Archive },
   { id: 'delete', label: 'Move to trash', icon: Trash2, danger: true },
@@ -89,6 +91,9 @@ export function ContextMenu({ bookmark, position, onClose }: ContextMenuProps) {
         break;
       case 'favorite':
         toggleFavorite(bookmark.id);
+        break;
+      case 'share':
+        window.dispatchEvent(new CustomEvent('aurora:share-bookmark', { detail: bookmark }));
         break;
       case 'archive':
         // Will be wired to archiveBookmark

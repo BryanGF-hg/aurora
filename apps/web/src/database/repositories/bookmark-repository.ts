@@ -23,6 +23,7 @@ export interface BookmarkFilters {
   tagId?: string;
   type?: BookmarkType;
   isFavorite?: boolean;
+  noTags?: boolean;
   search?: string;
   sortField?: SortField;
   sortDirection?: SortDirection;
@@ -52,6 +53,10 @@ export class BookmarkRepository
   }
 
   async create(input: CreateInput<Bookmark>): Promise<Bookmark> {
+    // If a domain is provided but no coverUrl, default to Google favicon
+    const domainCover = (input as Partial<Bookmark>).domain
+      ? `https://www.google.com/s2/favicons?domain=${(input as Partial<Bookmark>).domain}&sz=128`
+      : '';
     const defaults: Partial<Bookmark> = {
       type: 'link',
       status: 'active',
@@ -63,7 +68,7 @@ export class BookmarkRepository
       tagIds: [],
       isFavorite: false,
       sortOrder: Date.now(),
-      coverUrl: '',
+      coverUrl: domainCover,
       favicon: '🔗',
       siteName: '',
       author: '',
@@ -72,6 +77,7 @@ export class BookmarkRepository
       visitCount: 0,
       aiTags: [],
       ocrText: '',
+      shareConfig: { mode: 'private' as const, trackOpens: false, expiresAt: null },
       trashedAt: null,
     };
 
@@ -106,6 +112,9 @@ export class BookmarkRepository
     }
     if (filters.isFavorite !== undefined) {
       results = results.filter((b) => b.isFavorite === filters.isFavorite);
+    }
+    if (filters.noTags) {
+      results = results.filter((b) => b.tagIds.length === 0);
     }
     if (filters.search) {
       const q = filters.search.toLowerCase();

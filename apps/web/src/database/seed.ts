@@ -111,6 +111,7 @@ const baseBookmark: Omit<Bookmark, 'id' | 'title' | 'url' | 'domain' | 'descript
   visitCount: 0,
   aiTags: [],
   ocrText: '',
+  shareConfig: { mode: 'private', trackOpens: false, expiresAt: null },
   trashedAt: null,
 };
 

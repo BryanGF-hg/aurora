@@ -4,6 +4,7 @@
 
 import {
   Bookmark,
+  FolderOpen,
   Tags,
   Star,
   Clock,
@@ -15,9 +16,15 @@ import {
   Plus,
   Pencil,
   Smile,
-  GripVertical,
+  Globe,
+  StickyNote,
+  Image,
+  Video,
+  FileText,
+  File,
 } from 'lucide-react';
-import { useState, type DragEvent } from 'react';
+import type { BookmarkType } from '@/types';
+import { useState } from 'react';
 import { useUIStore } from '@/stores/ui-store';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useCollectionStore } from '@/stores/collection-store';
@@ -26,6 +33,7 @@ import { useSelectionStore } from '@/stores/selection-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import {
   readDragId,
+  readCollectionDragId,
   resolveDropIds,
   startCollectionDrag,
   getCurrentDrag,
@@ -37,26 +45,9 @@ import {
 } from '@/lib/dnd';
 import type { CollectionTreeNode } from '@/database';
 import type { NavigationTarget, Bookmark as BookmarkEntity } from '@/types';
+import type { DragEvent } from 'react';
+import { GripVertical } from 'lucide-react';
 import clsx from 'clsx';
-
-// ── Helpers for nesting collections safely ──────────────────
-type CollectionDropZone = 'before' | 'inside' | 'after';
-
-function getCollectionDropZone(e: DragEvent, el: HTMLElement | null): CollectionDropZone {
-  if (!el) return 'inside';
-  const rect = el.getBoundingClientRect();
-  const ratio = (e.clientY - rect.top) / Math.max(rect.height, 1);
-  if (ratio < 0.25) return 'before';
-  if (ratio > 0.75) return 'after';
-  return 'inside';
-}
-
-async function isCollectionOrDescendant(candidateParentId: string, draggedId: string): Promise<boolean> {
-  if (candidateParentId === draggedId) return true;
-  const { collectionRepository } = await import('@/database');
-  const descendants = await collectionRepository.getDescendantIds(draggedId);
-  return descendants.includes(candidateParentId);
-}
 
 // ── Nav item component ───────────────────────────────────────
 interface NavItemProps {
@@ -69,48 +60,24 @@ interface NavItemProps {
   onClick?: () => void;
   /** When set, the item accepts dropped bookmarks (ids) */
   onDropBookmarks?: (ids: string[]) => void;
-  /** When set, dropping a collection moves it to root (parentId: null) */
-  onDropCollectionToRoot?: (collectionId: string) => void;
 }
 
-function NavItem({
-  label,
-  icon: Icon,
-  count,
-  collapsed,
-  active,
-  onClick,
-  onDropBookmarks,
-  onDropCollectionToRoot,
-}: NavItemProps) {
+function NavItem({ label, icon: Icon, count, collapsed, active, onClick, onDropBookmarks }: NavItemProps) {
   const [dropActive, setDropActive] = useState(false);
 
-  const hasDropHandler = Boolean(onDropBookmarks || onDropCollectionToRoot);
-
-  const dndProps = hasDropHandler
+  const dndProps = onDropBookmarks
     ? {
         onDragOver: (e: DragEvent) => {
-          const drag = getCurrentDrag();
-          if (drag?.type === 'collection' && !onDropCollectionToRoot) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = 'move';
           if (!dropActive) setDropActive(true);
         },
         onDragLeave: () => setDropActive(false),
-        onDrop: async (e: DragEvent) => {
+        onDrop: (e: DragEvent) => {
           e.preventDefault();
           setDropActive(false);
-          const drag = getCurrentDrag();
-          if (drag?.type === 'collection' && onDropCollectionToRoot) {
-            await onDropCollectionToRoot(drag.id);
-            endDrag();
-            return;
-          }
           const id = readDragId(e);
-          if (id && onDropBookmarks) {
-            onDropBookmarks(resolveDropIds(id));
-          }
-          endDrag();
+          if (id) onDropBookmarks(resolveDropIds(id));
         },
       }
     : {};
@@ -143,7 +110,7 @@ function NavItem({
   );
 }
 
-// ── Collection tree item (with DnD reordering & nesting) ─────
+// ── Collection tree item (with DnD reordering) ─────────────
 function CollectionItem({
   node,
   collapsed,
@@ -161,30 +128,22 @@ function CollectionItem({
   const toggleExpand = useCollectionStore((s) => s.toggleExpand);
   const updateCollection = useCollectionStore((s) => s.updateCollection);
   const reorderCollections = useCollectionStore((s) => s.reorderCollections);
-  const loadCollections = useCollectionStore((s) => s.loadCollections);
   const currentNav = useBookmarkStore((s) => s.currentNav);
   const deselectAll = useSelectionStore((s) => s.deselectAll);
   const hasChildren = node.children.length > 0;
   const [dropActive, setDropActive] = useState(false);
-  const [nestActive, setNestActive] = useState(false);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
 
   const handleRename = async () => {
     setMenuPos(null);
     const name = prompt('Rename collection:', node.name);
-    if (name?.trim() && name.trim() !== node.name) {
-      await updateCollection(node.id, { name: name.trim() });
-    }
+    if (name?.trim() && name.trim() !== node.name) await updateCollection(node.id, { name: name.trim() });
   };
-
   const handleIcon = async () => {
     setMenuPos(null);
     const icon = prompt('New icon (emoji):', node.icon);
-    if (icon?.trim()) {
-      await updateCollection(node.id, { icon: icon.trim() });
-    }
+    if (icon?.trim()) await updateCollection(node.id, { icon: icon.trim() });
   };
-
   const handleDelete = async () => {
     setMenuPos(null);
     if (!confirm(`Delete "${node.name}"? Bookmarks inside are kept and moved to Unsorted.`)) return;
@@ -194,7 +153,7 @@ function CollectionItem({
     for (const b of affected) await bookmarkRepository.update({ id: b.id, collectionId: null });
     for (const id of ids.reverse()) await collectionRepository.delete(id);
     await Promise.all([
-      loadCollections(),
+      useCollectionStore.getState().loadCollections(),
       useBookmarkStore.getState().loadBookmarks(),
     ]);
   };
@@ -204,34 +163,24 @@ function CollectionItem({
 
   const handleDragStart = (e: DragEvent) => {
     startCollectionDrag(e, node.id);
+    // Allow the browser to show the drag
     e.stopPropagation();
   };
 
   const handleDragOver = (e: DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
     const drag = getCurrentDrag();
 
     if (drag?.type === 'collection') {
+      // Don't allow dropping on itself
       if (drag.id === node.id) return;
-      e.preventDefault();
-      e.stopPropagation();
       e.dataTransfer.dropEffect = 'move';
-
-      const target = e.currentTarget as HTMLElement | null;
-      const zone = getCollectionDropZone(e, target);
-
-      if (zone === 'inside') {
-        hideAllDropIndicators();
-        if (!nestActive) setNestActive(true);
-      } else {
-        setNestActive(false);
-        if (target) {
-          const pos = getDropPosition(e, target);
-          showDropIndicator(target, pos);
-        }
-      }
+      const target = e.currentTarget as HTMLElement;
+      const pos = getDropPosition(e, target);
+      showDropIndicator(target, pos);
     } else if (drag?.type === 'bookmark') {
-      e.preventDefault();
-      e.stopPropagation();
+      // Accept bookmark drops (move into this collection)
       e.dataTransfer.dropEffect = 'move';
       if (!dropActive) setDropActive(true);
     }
@@ -239,57 +188,28 @@ function CollectionItem({
 
   const handleDragLeave = () => {
     setDropActive(false);
-    setNestActive(false);
     hideAllDropIndicators();
   };
 
   const handleDrop = async (e: DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-
-    const target = e.currentTarget as HTMLElement | null;
-    const zone = getCollectionDropZone(e, target);
-    const siblingPos = target ? getDropPosition(e, target) : 'after';
-
     setDropActive(false);
-    setNestActive(false);
     hideAllDropIndicators();
 
     const drag = getCurrentDrag();
 
-    if (drag?.type === 'collection') {
-      if (drag.id === node.id) {
-        endDrag();
-        return;
-      }
-
-      if (await isCollectionOrDescendant(node.id, drag.id)) {
-        endDrag();
-        return;
-      }
-
-      if (zone === 'inside') {
-        // Move dragged collection inside this collection as a subcollection
-        await updateCollection(drag.id, { parentId: node.id });
-        if (!node.isExpanded) {
-          toggleExpand(node.id);
-        }
-        await loadCollections();
-      } else if (siblings) {
-        // Reorder as sibling at current node's parent level
-        const targetParentId = node.parentId ?? null;
-        await updateCollection(drag.id, { parentId: targetParentId });
-        const updates = computeReorder(siblings, [drag.id], node.id, siblingPos);
-        if (updates.size > 0) await reorderCollections(updates);
-        await loadCollections();
-      }
+    if (drag?.type === 'collection' && siblings) {
+      // Reorder collection
+      if (drag.id === node.id) return;
+      const target = e.currentTarget as HTMLElement;
+      const pos = getDropPosition(e, target);
+      const updates = computeReorder(siblings, [drag.id], node.id, pos);
+      if (updates.size > 0) await reorderCollections(updates);
     } else {
       // Bookmark drop into collection
       const id = readDragId(e);
-      if (!id) {
-        endDrag();
-        return;
-      }
+      if (!id) return;
       const ids = resolveDropIds(id);
       for (const bid of ids) {
         await updateBookmark(bid, { collectionId: node.id });
@@ -301,9 +221,6 @@ function CollectionItem({
   };
 
   const handleDragEnd = () => {
-    setDropActive(false);
-    setNestActive(false);
-    hideAllDropIndicators();
     endDrag();
   };
 
@@ -316,7 +233,6 @@ function CollectionItem({
           'w-full flex items-center gap-1 rounded-aurora transition-colors duration-120 group',
           'hover:bg-aurora-surface-hover',
           dropActive && 'ring-1 ring-aurora-primary bg-aurora-primary/10',
-          nestActive && 'ring-2 ring-aurora-primary bg-aurora-primary/15',
           isActive
             ? 'text-aurora-primary bg-aurora-surface-hover'
             : 'text-aurora-text-secondary hover:text-aurora-text',
@@ -368,48 +284,25 @@ function CollectionItem({
           </>
         )}
       </button>
-
       {menuPos && (
         <>
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setMenuPos(null)}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setMenuPos(null);
-            }}
-          />
+          <div className="fixed inset-0 z-40" onClick={() => setMenuPos(null)} onContextMenu={(e) => { e.preventDefault(); setMenuPos(null); }} />
           <div
             className="fixed z-50 min-w-[160px] py-1 rounded-lg border shadow-xl"
-            style={{
-              left: menuPos.x,
-              top: menuPos.y,
-              backgroundColor: 'var(--aurora-surface)',
-              borderColor: 'var(--aurora-border)',
-            }}
+            style={{ left: menuPos.x, top: menuPos.y, backgroundColor: 'var(--aurora-surface)', borderColor: 'var(--aurora-border)' }}
           >
-            <button
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-text-secondary hover:bg-aurora-surface-hover hover:text-aurora-text text-left"
-              onClick={handleRename}
-            >
+            <button className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-text-secondary hover:bg-aurora-surface-hover hover:text-aurora-text text-left" onClick={handleRename}>
               <Pencil size={13} /> Rename
             </button>
-            <button
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-text-secondary hover:bg-aurora-surface-hover hover:text-aurora-text text-left"
-              onClick={handleIcon}
-            >
+            <button className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-text-secondary hover:bg-aurora-surface-hover hover:text-aurora-text text-left" onClick={handleIcon}>
               <Smile size={13} /> Change icon
             </button>
-            <button
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-danger hover:bg-aurora-danger/10 text-left"
-              onClick={handleDelete}
-            >
+            <button className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-aurora-danger hover:bg-aurora-danger/10 text-left" onClick={handleDelete}>
               <Trash2 size={13} /> Delete
             </button>
           </div>
         </>
       )}
-
       {hasChildren && node.isExpanded && !collapsed && (
         <div>
           {node.children.map((child) => (
@@ -432,26 +325,12 @@ export function Sidebar() {
   const { sidebarState } = useUIStore();
   const collapsed = sidebarState === 'collapsed';
 
-  const {
-    currentNav,
-    navigateTo,
-    totalCount,
-    unsortedCount,
-    favoritesCount,
-    trashedCount,
-    updateBookmark,
-    moveToTrash,
-  } = useBookmarkStore();
-  const {
-    tree: collectionTree,
-    createCollection,
-    updateCollection,
-    loadCollections,
-  } = useCollectionStore();
+  const { currentNav, navigateTo, totalCount, unsortedCount, favoritesCount, trashedCount, updateBookmark, moveToTrash } =
+    useBookmarkStore();
+  const { tree: collectionTree, createCollection } = useCollectionStore();
   const { tags } = useTagStore();
   const deselectAll = useSelectionStore((s) => s.deselectAll);
   const account = useSettingsStore((s) => s.settings.account);
-  const [rootDropActive, setRootDropActive] = useState(false);
 
   const isNavActive = (type: NavigationTarget['type']) => currentNav.type === type;
 
@@ -465,11 +344,6 @@ export function Sidebar() {
   const applyToIds = async (ids: string[], changes: Partial<BookmarkEntity>) => {
     for (const id of ids) await updateBookmark(id, changes);
     deselectAll();
-  };
-
-  const moveCollectionToRoot = async (collectionId: string) => {
-    await updateCollection(collectionId, { parentId: null });
-    await loadCollections();
   };
 
   return (
@@ -490,59 +364,29 @@ export function Sidebar() {
         {/* Quick links */}
         <div className="space-y-0.5">
           <NavItem
-            id="all"
-            label="All bookmarks"
-            icon={Bookmark}
-            count={totalCount}
-            collapsed={collapsed}
+            id="all" label="All bookmarks" icon={Bookmark}
+            count={totalCount} collapsed={collapsed}
             active={isNavActive('all')}
             onClick={() => navigateTo({ type: 'all' })}
           />
           <NavItem
-            id="unsorted"
-            label="Unsorted"
-            icon={Clock}
-            count={unsortedCount}
-            collapsed={collapsed}
+            id="unsorted" label="Unsorted" icon={Clock}
+            count={unsortedCount} collapsed={collapsed}
             active={isNavActive('unsorted')}
             onClick={() => navigateTo({ type: 'unsorted' })}
             onDropBookmarks={(ids) => applyToIds(ids, { collectionId: null })}
           />
           <NavItem
-            id="favorites"
-            label="Favorites"
-            icon={Star}
-            count={favoritesCount}
-            collapsed={collapsed}
+            id="favorites" label="Favorites" icon={Star}
+            count={favoritesCount} collapsed={collapsed}
             active={isNavActive('favorites')}
             onClick={() => navigateTo({ type: 'favorites' })}
             onDropBookmarks={(ids) => applyToIds(ids, { isFavorite: true })}
           />
         </div>
 
-        {/* Collections divider (also accepts dropping a subcollection back to root) */}
-        <div
-          className={clsx(
-            'pt-3 pb-1 rounded-aurora transition-colors duration-120',
-            rootDropActive && 'ring-1 ring-aurora-primary bg-aurora-primary/10',
-          )}
-          onDragOver={(e) => {
-            const drag = getCurrentDrag();
-            if (drag?.type !== 'collection') return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            if (!rootDropActive) setRootDropActive(true);
-          }}
-          onDragLeave={() => setRootDropActive(false)}
-          onDrop={async (e) => {
-            const drag = getCurrentDrag();
-            setRootDropActive(false);
-            if (drag?.type !== 'collection') return;
-            e.preventDefault();
-            await moveCollectionToRoot(drag.id);
-            endDrag();
-          }}
-        >
+        {/* Collections divider */}
+        <div className="pt-3 pb-1">
           {!collapsed && (
             <div className="flex items-center justify-between px-2">
               <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
@@ -564,12 +408,7 @@ export function Sidebar() {
         <div className="space-y-0.5">
           {collectionTree.length > 0 ? (
             collectionTree.map((node) => (
-              <CollectionItem
-                key={node.id}
-                node={node}
-                collapsed={collapsed}
-                siblings={collectionTree}
-              />
+              <CollectionItem key={node.id} node={node} collapsed={collapsed} siblings={collectionTree} />
             ))
           ) : (
             !collapsed && (
@@ -619,6 +458,46 @@ export function Sidebar() {
             ))}
           </div>
         )}
+
+        {/* Filter by type */}
+        <div className="pt-3 pb-1">
+          {!collapsed && (
+            <div className="px-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
+                Filter by type
+              </span>
+            </div>
+          )}
+          {collapsed && <div className="w-8 h-px mx-auto bg-aurora-border" />}
+        </div>
+        <div className="space-y-0.5">
+          {([
+            { bType: 'link' as BookmarkType, label: 'Links', icon: Globe },
+            { bType: 'note' as BookmarkType, label: 'Notes', icon: StickyNote },
+            { bType: 'image' as BookmarkType, label: 'Images', icon: Image },
+            { bType: 'video' as BookmarkType, label: 'Videos', icon: Video },
+            { bType: 'pdf' as BookmarkType, label: 'PDFs', icon: FileText },
+            { bType: 'file' as BookmarkType, label: 'Files', icon: File },
+          ]).map((item) => (
+            <NavItem
+              key={item.bType}
+              id={`type-${item.bType}`}
+              label={item.label}
+              icon={item.icon}
+              collapsed={collapsed}
+              active={currentNav.type === 'bookmarkType' && currentNav.bookmarkType === item.bType}
+              onClick={() => navigateTo({ type: 'bookmarkType', bookmarkType: item.bType })}
+            />
+          ))}
+          <NavItem
+            id="no-tags"
+            label="Without tags"
+            icon={Tags}
+            collapsed={collapsed}
+            active={currentNav.type === 'noTags'}
+            onClick={() => navigateTo({ type: 'noTags' })}
+          />
+        </div>
       </nav>
 
       {/* Account badge (if configured) */}
@@ -630,8 +509,8 @@ export function Sidebar() {
           title="Account settings"
         >
           <div className={clsx('flex items-center', collapsed ? 'justify-center' : 'gap-2')}>
-            {account.avatar ? (
-              <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
+            {account.avatarUrl ? (
+              <img src={account.avatarUrl} alt="" className="w-6 h-6 rounded-full object-cover shrink-0" />
             ) : (
               <div className="w-6 h-6 rounded-full bg-aurora-primary/20 flex items-center justify-center shrink-0">
                 <span className="text-xs text-aurora-primary font-medium">{account.name[0]?.toUpperCase()}</span>
@@ -640,9 +519,7 @@ export function Sidebar() {
             {!collapsed && (
               <div className="min-w-0">
                 <p className="text-xs font-medium text-aurora-text aurora-truncate">{account.name}</p>
-                {account.email && (
-                  <p className="text-2xs text-aurora-text-muted aurora-truncate">{account.email}</p>
-                )}
+                {account.email && <p className="text-2xs text-aurora-text-muted aurora-truncate">{account.email}</p>}
               </div>
             )}
           </div>
@@ -655,30 +532,19 @@ export function Sidebar() {
         style={{ borderColor: 'var(--aurora-border)' }}
       >
         <NavItem
-          id="archive"
-          label="Archive"
-          icon={Archive}
-          collapsed={collapsed}
-          active={isNavActive('archived')}
+          id="archive" label="Archive" icon={Archive}
+          collapsed={collapsed} active={isNavActive('archived')}
           onClick={() => navigateTo({ type: 'archived' })}
         />
         <NavItem
-          id="trash"
-          label="Trash"
-          icon={Trash2}
+          id="trash" label="Trash" icon={Trash2}
           count={trashedCount > 0 ? trashedCount : undefined}
-          collapsed={collapsed}
-          active={isNavActive('trash')}
+          collapsed={collapsed} active={isNavActive('trash')}
           onClick={() => navigateTo({ type: 'trash' })}
-          onDropBookmarks={async (ids) => {
-            for (const id of ids) await moveToTrash(id);
-            deselectAll();
-          }}
+          onDropBookmarks={async (ids) => { for (const id of ids) await moveToTrash(id); deselectAll(); }}
         />
         <NavItem
-          id="settings"
-          label="Settings"
-          icon={Settings}
+          id="settings" label="Settings" icon={Settings}
           collapsed={collapsed}
           onClick={() => window.dispatchEvent(new CustomEvent('aurora:open-settings'))}
         />

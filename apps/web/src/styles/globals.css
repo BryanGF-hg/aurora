@@ -131,14 +131,22 @@
 :root[data-font-size='md'] { font-size: 16px; }
 :root[data-font-size='lg'] { font-size: 18px; }
 
-/* ── Density setting (content row/card spacing in main area) ─── */
-[data-density='compact'] main .group {
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
+/* ── Density setting (CSS custom properties) ─────────────────── */
+:root {
+  --aurora-density-py: 0.5rem;   /* normal */
+  --aurora-density-gap: 0.125rem; /* normal (space-y-0.5 = 2px) */
+  --aurora-density-card-p: 0.75rem;
+  --aurora-density-grid-gap: 0.75rem;
 }
-[data-density='comfortable'] main .group {
-  padding-top: 0.85rem;
-  padding-bottom: 0.85rem;
+:root[data-density='compact'] {
+  --aurora-density-py: 0.25rem;
+  --aurora-density-gap: 0;
+  --aurora-density-card-p: 0.5rem;
+  --aurora-density-grid-gap: 0.375rem;
 }
-[data-density='compact'] main .space-y-0\.5 > * + * { margin-top: 0; }
-[data-density='comfortable'] main .space-y-0\.5 > * + * { margin-top: 0.35rem; }
+:root[data-density='comfortable'] {
+  --aurora-density-py: 0.85rem;
+  --aurora-density-gap: 0.35rem;
+  --aurora-density-card-p: 1rem;
+  --aurora-density-grid-gap: 1rem;
+}

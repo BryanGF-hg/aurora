@@ -3,8 +3,8 @@
 // Export bookmarks as timestamped HTML/CSS bundle
 // ═══════════════════════════════════════════════════════════════
 
-import { useState, useCallback } from 'react';
-import { Download, FileText, Clock, Loader2 } from 'lucide-react';
+import { useState, useCallback, useRef } from 'react';
+import { Download, FileText, Clock, Loader2, Upload, AlertTriangle } from 'lucide-react';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useTagStore } from '@/stores/tag-store';
 
@@ -187,6 +187,95 @@ export function BackupSection() {
         <div className="flex items-center gap-2 text-xs text-aurora-primary">
           <Loader2 size={14} className="animate-spin" />
           Exporting…
+        </div>
+      )}
+
+      {/* Import / Restore */}
+      <ImportSection />
+    </div>
+  );
+}
+
+function ImportSection() {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const addBookmark = useBookmarkStore((s) => s.addBookmark);
+
+  const handleImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    setImportResult(null);
+
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+
+      if (!data.bookmarks || !Array.isArray(data.bookmarks)) {
+        setImportResult({ ok: false, msg: 'Invalid backup file — no bookmarks array found' });
+        return;
+      }
+
+      let imported = 0;
+      for (const bm of data.bookmarks) {
+        if (!bm.url || !bm.title) continue;
+        await addBookmark({
+          title: bm.title,
+          url: bm.url,
+          domain: bm.domain || new URL(bm.url).hostname,
+          type: bm.type || 'link',
+          description: bm.description || '',
+          note: bm.note || '',
+          tagIds: bm.tagIds || [],
+          collectionId: bm.collectionId || null,
+          coverUrl: bm.coverUrl || '',
+          favicon: bm.favicon || '🔗',
+        });
+        imported++;
+      }
+
+      setImportResult({ ok: true, msg: `Imported ${imported} bookmarks successfully` });
+    } catch (err) {
+      setImportResult({ ok: false, msg: `Import failed: ${err instanceof Error ? err.message : 'unknown error'}` });
+    } finally {
+      setImporting(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }, [addBookmark]);
+
+  return (
+    <div className="pt-4 border-t" style={{ borderColor: 'var(--aurora-border)' }}>
+      <p className="text-sm text-aurora-text mb-1">Restore from backup</p>
+      <p className="text-2xs text-aurora-text-muted mb-3">
+        Import bookmarks from a JSON backup file
+      </p>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json"
+        onChange={handleImport}
+        className="hidden"
+      />
+
+      <button
+        onClick={() => fileRef.current?.click()}
+        disabled={importing}
+        className="flex items-center gap-2 px-3 py-2 rounded-lg border border-aurora-border hover:border-aurora-primary/50 bg-aurora-surface transition-colors text-sm text-aurora-text disabled:opacity-50"
+      >
+        {importing ? (
+          <Loader2 size={14} className="animate-spin" />
+        ) : (
+          <Upload size={14} className="text-aurora-primary" />
+        )}
+        {importing ? 'Importing…' : 'Import JSON backup'}
+      </button>
+
+      {importResult && (
+        <div className={`flex items-center gap-2 mt-2 text-xs ${importResult.ok ? 'text-aurora-success' : 'text-aurora-danger'}`}>
+          {importResult.ok ? <Download size={12} /> : <AlertTriangle size={12} />}
+          {importResult.msg}
         </div>
       )}
     </div>
