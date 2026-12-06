@@ -214,6 +214,89 @@ export class BookmarkRepository
     return this.update({ id, isFavorite: !bookmark.isFavorite });
   }
 
+  /**
+   * Bulk-import bookmarks in a single Dexie transaction.
+   * Much faster than individual create() calls for large datasets.
+   * Returns the number of actually inserted bookmarks (skips duplicates).
+   *
+   * @param inputs  - Array of partial bookmark data
+   * @param onProgress - Optional callback (inserted, total) for progress
+   * @param chunkSize  - Rows per transaction (default 500)
+   */
+  async bulkImport(
+    inputs: Array<Partial<Bookmark> & { url: string; title: string }>,
+    onProgress?: (inserted: number, total: number) => void,
+    chunkSize = 500,
+  ): Promise<number> {
+    // Dedup: grab all existing URLs via the indexed 'url' field
+    const existingUrls = new Set<string>(
+      (await this.table.orderBy('url').keys()).map(String),
+    );
+
+    const now = Date.now();
+    let inserted = 0;
+
+    for (let i = 0; i < inputs.length; i += chunkSize) {
+      const chunk = inputs.slice(i, i + chunkSize);
+      const entities: Bookmark[] = [];
+
+      for (const input of chunk) {
+        if (existingUrls.has(input.url)) continue;
+        existingUrls.add(input.url);  // Avoid intra-batch dupes too
+
+        const domainCover = input.domain
+          ? `https://www.google.com/s2/favicons?domain=${input.domain}&sz=128`
+          : '';
+
+        entities.push({
+          id: crypto.randomUUID(),
+          createdAt: input.createdAt || now,
+          updatedAt: input.updatedAt || now,
+          title: input.title,
+          url: input.url,
+          domain: input.domain || '',
+          type: input.type || 'link',
+          status: input.status || 'active',
+          description: input.description || '',
+          note: input.note || '',
+          excerpt: input.excerpt || '',
+          collectionId: input.collectionId ?? null,
+          folderId: input.folderId ?? null,
+          tagIds: input.tagIds || [],
+          isFavorite: input.isFavorite || false,
+          sortOrder: input.sortOrder || now + i,
+          coverUrl: input.coverUrl || domainCover,
+          favicon: input.favicon || '🔗',
+          siteName: input.siteName || '',
+          author: input.author || '',
+          publishedAt: input.publishedAt ?? null,
+          lastVisitedAt: input.lastVisitedAt ?? null,
+          visitCount: input.visitCount || 0,
+          aiTags: input.aiTags || [],
+          ocrText: input.ocrText || '',
+          shareConfig: input.shareConfig || { mode: 'private' as const, trackOpens: false, expiresAt: null },
+          trashedAt: input.trashedAt ?? null,
+        } as Bookmark);
+      }
+
+      if (entities.length > 0) {
+        await db.transaction('rw', this.table, async () => {
+          await this.table.bulkAdd(entities);
+        });
+        inserted += entities.length;
+      }
+
+      onProgress?.(inserted, inputs.length);
+
+      // Yield to main thread between chunks so UI stays responsive
+      if (i + chunkSize < inputs.length) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+
+    return inserted;
+  }
+
   /** Batch-update sortOrder for multiple bookmarks (used by DnD reorder). */
   async bulkReorder(updates: Map<string, number>): Promise<void> {
     await db.transaction('rw', this.table, async () => {
@@ -233,6 +316,35 @@ export class BookmarkRepository
         });
       }
     });
+  }
+
+  /** Bulk-update aiTags on bookmarks (used by AI tagger). */
+  async bulkUpdateAiTags(
+    updates: Array<{ id: string; aiTags: string[] }>,
+    onProgress?: (done: number, total: number) => void,
+    chunkSize = 200,
+  ): Promise<number> {
+    let updated = 0;
+    const now = Date.now();
+
+    for (let i = 0; i < updates.length; i += chunkSize) {
+      const chunk = updates.slice(i, i + chunkSize);
+
+      await db.transaction('rw', this.table, async () => {
+        for (const { id, aiTags } of chunk) {
+          await this.table.update(id, { aiTags, updatedAt: now });
+          updated++;
+        }
+      });
+
+      onProgress?.(updated, updates.length);
+
+      if (i + chunkSize < updates.length) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+
+    return updated;
   }
 }
 

@@ -12,6 +12,7 @@ import type {
   TagGroup,
   Highlight,
   WebArchive,
+  MediaBlob,
 } from '@/types';
 
 export class AuroraDB extends Dexie {
@@ -22,6 +23,7 @@ export class AuroraDB extends Dexie {
   tagGroups!: EntityTable<TagGroup, 'id'>;
   highlights!: EntityTable<Highlight, 'id'>;
   archives!: EntityTable<WebArchive, 'id'>;
+  mediaBlobs!: EntityTable<MediaBlob, 'id'>;
 
   constructor() {
     super('AuroraDB');
@@ -89,6 +91,16 @@ export class AuroraDB extends Dexie {
         'id',
         'bookmarkId',
         'savedAt',
+      ].join(', '),
+    });
+
+    // Version 3 — Add media blobs table (local file storage)
+    this.version(3).stores({
+      mediaBlobs: [
+        'id',
+        'bookmarkId',
+        'mimeType',
+        'createdAt',
       ].join(', '),
     });
   }

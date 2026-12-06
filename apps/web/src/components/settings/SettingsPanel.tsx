@@ -26,6 +26,7 @@ import {
   Share2,
   Accessibility,
   PanelRightClose,
+  ImagePlus,
 } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useSyncStore } from '@/stores/sync-store';
@@ -40,6 +41,8 @@ import { StatsSection } from './StatsSection';
 import { WorkspacesSection } from './WorkspacesSection';
 import { SharingSection } from './SharingSection';
 import { AccessibilitySection } from './AccessibilitySection';
+import { AISection } from './AISection';
+import { MediaUpload } from '@/components/media/MediaUpload';
 import type {
   ThemeMode,
   DensityMode,
@@ -57,7 +60,7 @@ import type { Locale } from '@/lib/i18n';
 import clsx from 'clsx';
 
 // ── Section config ─────────────────────────────────────────
-type SectionId = 'appearance' | 'inspector' | 'actions' | 'shortcuts' | 'storage' | 'backups' | 'sharing' | 'account' | 'stats' | 'workspaces' | 'accessibility' | 'sync' | 'ai';
+type SectionId = 'appearance' | 'inspector' | 'actions' | 'shortcuts' | 'storage' | 'backups' | 'sharing' | 'account' | 'stats' | 'workspaces' | 'accessibility' | 'sync' | 'ai' | 'media';
 
 const sections: { id: SectionId; label: string; icon: typeof Palette; keywords: string }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette, keywords: 'theme dark light font size density default view cover position sidebar sort sorting direction tema fuente orden' },
@@ -73,6 +76,7 @@ const sections: { id: SectionId; label: string; icon: typeof Palette; keywords: 
   { id: 'accessibility', label: 'Accessibility', icon: Accessibility, keywords: 'accessibility a11y contrast motion reduce font low bandwidth accesibilidad contraste movimiento ancho de banda' },
   { id: 'sync', label: 'Sync', icon: Cloud, keywords: 'sync server sincronizar servidor' },
   { id: 'ai', label: 'AI', icon: Sparkles, keywords: 'ai auto tag model ollama inteligencia' },
+  { id: 'media', label: 'Media', icon: ImagePlus, keywords: 'media upload image video photo picture imagen vídeo foto subir' },
 ];
 
 // ── Reusable sub-components ────────────────────────────────
@@ -592,40 +596,10 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             )}
 
             {/* ── AI ─────────────────────────────────── */}
-            {activeSection === 'ai' && (
-              <>
-                <SettingRow
-                  label="Auto-tag bookmarks"
-                  description="Use AI to automatically suggest tags"
-                >
-                  <Toggle
-                    checked={settings.aiAutoTag}
-                    onChange={(v) => setSetting('aiAutoTag', v)}
-                  />
-                </SettingRow>
+            {activeSection === 'ai' && <AISection />}
 
-                <SettingRow label="AI model" description="Model used for tagging & summaries">
-                  <input
-                    type="text"
-                    value={settings.aiModel}
-                    onChange={(e) => setSetting('aiModel', e.target.value)}
-                    placeholder="llama3.2"
-                    disabled={!settings.aiAutoTag}
-                    className={clsx(
-                      'w-40 px-2 py-1.5 text-sm rounded-md bg-aurora-surface border border-aurora-border text-aurora-text placeholder:text-aurora-text-muted outline-none focus:border-aurora-primary',
-                      !settings.aiAutoTag && 'opacity-50 cursor-not-allowed',
-                    )}
-                  />
-                </SettingRow>
-
-                <div className="py-3 px-2 rounded-lg bg-aurora-surface/50 mt-2">
-                  <p className="text-2xs text-aurora-text-muted italic">
-                    🤖 AI features require a local Ollama server or remote API
-                    endpoint. These will be enabled in a future phase.
-                  </p>
-                </div>
-              </>
-            )}
+            {/* ── Media Upload ──────────────────────── */}
+            {activeSection === 'media' && <MediaUploadSection />}
 
             {/* ── Inspector (right panel customization) ── */}
             {activeSection === 'inspector' && <InspectorConfigurator />}
@@ -766,6 +740,26 @@ function SyncControls({ enabled }: { enabled: boolean }) {
           Sync is optional and local-first. Run your own server
           (<span className="font-mono">apps/server</span>) and point the URL above at it.
           Records merge with last-write-wins.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function MediaUploadSection() {
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="text-sm font-medium text-aurora-text">Upload Media</p>
+        <p className="text-2xs text-aurora-text-muted mt-1">
+          Upload images and videos to your library. Files are stored locally in IndexedDB.
+        </p>
+      </div>
+      <MediaUpload />
+      <div className="py-3 px-2 rounded-lg bg-aurora-surface/50">
+        <p className="text-2xs text-aurora-text-muted italic">
+          📁 Supported formats: WebP, PNG, JPG, AVIF, GIF, BMP, SVG (images) · MP4, WebM, MOV (videos).
+          Max file size: 200 MB. All files stored locally — no cloud upload.
         </p>
       </div>
     </div>

@@ -251,6 +251,38 @@ export interface UserAccount {
   createdAt: number;
 }
 
+// ── Media Blob (local file storage) ─────────────────────────
+export interface MediaBlob {
+  id: string;
+  bookmarkId: string;
+  filename: string;
+  mimeType: string;
+  size: number;              // bytes
+  data: ArrayBuffer;         // actual file blob
+  thumbnailData: ArrayBuffer | null;  // generated thumbnail
+  createdAt: number;
+}
+
+// ── AI Tagging ──────────────────────────────────────────────
+export type AiTagStatus = 'pending' | 'processing' | 'done' | 'failed' | 'verified' | 'rejected';
+
+export interface AiTagResult {
+  bookmarkId: string;
+  suggestedTags: string[];
+  confidence: number;        // 0-1
+  status: AiTagStatus;
+  reviewedAt: number | null;
+}
+
+export interface AiTaggingProgress {
+  total: number;
+  processed: number;
+  succeeded: number;
+  failed: number;
+  isRunning: boolean;
+  currentBookmarkTitle: string;
+}
+
 // ── Sharing ─────────────────────────────────────────────────
 export type ShareMode = 'private' | 'link' | 'public';
 

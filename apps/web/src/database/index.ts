@@ -10,6 +10,7 @@ export {
   settingsRepository,
   highlightRepository,
   archiveRepository,
+  mediaRepository,
 } from './repositories';
 
 export type {
@@ -22,4 +23,5 @@ export type {
   ITagRepository,
   ISettingsRepository,
   IArchiveRepository,
+  IMediaRepository,
 } from './repositories';

@@ -148,7 +148,18 @@ function SelectionCheckbox({
 
 // Open a bookmark's URL (double-click / 'o' key / keyboard Enter-to-open)
 export function openBookmark(bm: Bookmark): void {
-  if (bm.url) window.open(bm.url, '_blank', 'noopener,noreferrer');
+  // Media bookmarks (image/video) have no navigable URL — preview instead
+  if (bm.type === 'image' || bm.type === 'video') {
+    window.dispatchEvent(new CustomEvent('aurora:preview-bookmark', { detail: bm }));
+    return;
+  }
+  if (!bm.url || bm.url.trim() === '') return;
+  try {
+    window.open(bm.url, '_blank', 'noopener,noreferrer');
+  } catch {
+    // Invalid URL string — fall back to preview
+    window.dispatchEvent(new CustomEvent('aurora:preview-bookmark', { detail: bm }));
+  }
 }
 
 // ── Card view ───────────────────────────────────────────────
@@ -831,7 +842,7 @@ export function ContentArea() {
   }
 
   return (
-    <div className="flex-1 aurora-scrollable p-4">
+    <div className="flex-1 min-h-0 overflow-y-auto p-4" style={{ overscrollBehavior: 'contain' }}>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>

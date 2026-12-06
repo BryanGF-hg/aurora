@@ -8,8 +8,6 @@ import { Download, FileText, Clock, Loader2, Upload, AlertTriangle } from 'lucid
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useTagStore } from '@/stores/tag-store';
 
-type ExportFormat = 'html' | 'json' | 'csv';
-
 function formatDate(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}h${pad(d.getMinutes())}m`;
@@ -43,17 +41,19 @@ export function BackupSection() {
 
       const rows = activeBookmarks
         .map((bm) => {
-          const bmTags = bm.tagIds
+          const bmTags = (bm.tagIds ?? [])
             .map((id) => tagMap.get(id)?.name ?? '')
             .filter(Boolean)
             .join(', ');
+          const safeUrl = esc(bm.url ?? '');
+          const safeTitle = esc(bm.title || bm.url || 'Untitled');
           return `
       <tr>
-        <td><a href="${bm.url}" target="_blank">${esc(bm.title)}</a></td>
+        <td><a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeTitle}</a></td>
         <td>${esc(bm.domain)}</td>
-        <td>${bmTags}</td>
-        <td>${bm.type}</td>
-        <td>${new Date(bm.createdAt).toLocaleDateString()}</td>
+        <td>${esc(bmTags)}</td>
+        <td>${esc(bm.type)}</td>
+        <td>${bm.createdAt ? new Date(bm.createdAt).toLocaleDateString() : ''}</td>
         <td>${esc(bm.description)}</td>
       </tr>`;
         })
@@ -127,11 +127,19 @@ export function BackupSection() {
       const header = 'Title,URL,Domain,Type,Tags,Description,Created\n';
       const rows = activeBookmarks
         .map((bm) => {
-          const bmTags = bm.tagIds
+          const bmTags = (bm.tagIds ?? [])
             .map((id) => tagMap.get(id)?.name ?? '')
             .filter(Boolean)
             .join(';');
-          return [bm.title, bm.url, bm.domain, bm.type, bmTags, bm.description, new Date(bm.createdAt).toISOString()]
+          return [
+            bm.title ?? '',
+            bm.url ?? '',
+            bm.domain ?? '',
+            bm.type ?? '',
+            bmTags,
+            bm.description ?? '',
+            bm.createdAt ? new Date(bm.createdAt).toISOString() : '',
+          ]
             .map((v) => `"${String(v).replace(/"/g, '""')}"`)
             .join(',');
         })
@@ -310,6 +318,11 @@ function ExportButton({
   );
 }
 
-function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function esc(s: unknown): string {
+  if (s == null) return '';
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
