@@ -3,7 +3,9 @@
 // Multi-select, eagle-eye, configurable cards, filter bar
 // ═══════════════════════════════════════════════════════════════
 
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, type RefObject } from 'react';
+import { useVirtualList } from '@/hooks/useVirtualList';
+import { LazyImage } from '@/components/common/LazyImage';
 import {
   ExternalLink,
   Star,
@@ -808,6 +810,46 @@ export function ContentArea() {
   // Eagle-eye zoom slider
   const [thumbSize, setThumbSize] = useState(160);
 
+  // ── Virtual scrolling ──────────────────────────────────────
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Estimated item heights per view mode (px)
+  const estimatedItemHeight = useMemo(() => {
+    switch (viewMode) {
+      case 'list': return 56;
+      case 'headlines': return 44;
+      case 'cards': return 280;
+      case 'eagle-eye': return thumbSize + 24;
+      case 'moodboard': return 260;
+      default: return 72;
+    }
+  }, [viewMode, thumbSize]);
+
+  // Column counts per view mode (approximate — matches Tailwind breakpoints)
+  const columns = useMemo(() => {
+    if (viewMode === 'list' || viewMode === 'headlines') return 1;
+    if (viewMode === 'cards') return 2; // sm:2, xl:3 — use median
+    if (viewMode === 'eagle-eye') {
+      const containerWidth = scrollRef.current?.clientWidth ?? 800;
+      return Math.max(1, Math.floor(containerWidth / (thumbSize + 8)));
+    }
+    if (viewMode === 'moodboard') return 3; // columns-2 sm:3 lg:4 — use median
+    return 1;
+  }, [viewMode, thumbSize]);
+
+  const virtual = useVirtualList({
+    itemCount: filtered.length,
+    estimatedItemHeight,
+    overscan: 8,
+    columns,
+    containerRef: scrollRef as RefObject<HTMLElement | null>,
+  });
+
+  const visibleSlice = useMemo(
+    () => filtered.slice(virtual.startIndex, virtual.endIndex),
+    [filtered, virtual.startIndex, virtual.endIndex],
+  );
+
   // Context menu state (double-click / long-press / right-click)
   const [ctxMenu, setCtxMenu] = useState<{
     bookmark: Bookmark;
@@ -842,7 +884,7 @@ export function ContentArea() {
   }
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-4" style={{ overscrollBehavior: 'contain' }}>
+    <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-4" style={{ overscrollBehavior: 'contain' }}>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>
@@ -876,56 +918,62 @@ export function ContentArea() {
         </div>
       )}
 
-      {/* Content */}
+      {/* Content — virtual scrolled: only visible items are mounted */}
       {filtered.length === 0 ? (
         <EmptyState nav={currentNav} filtered={isFiltering(filters)} />
-      ) : viewMode === 'list' ? (
-        <div className="flex flex-col" style={{ gap: 'var(--aurora-density-gap)' }}>
-          {filtered.map((bm, i) => (
-            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
-              <BookmarkListItem
-                bookmark={bm}
+      ) : (
+        <div style={{ height: virtual.totalHeight, position: 'relative' }}>
+          <div style={{ transform: `translateY(${virtual.offsetTop}px)` }}>
+            {viewMode === 'list' ? (
+              <div className="flex flex-col" style={{ gap: 'var(--aurora-density-gap)' }}>
+                {visibleSlice.map((bm, i) => (
+                  <DraggableBookmark key={bm.id} bookmark={bm} index={virtual.startIndex + i} allBookmarks={filtered} collectionId={currentCollectionId}>
+                    <BookmarkListItem
+                      bookmark={bm}
+                      orderedIds={orderedIds}
+                    />
+                  </DraggableBookmark>
+                ))}
+              </div>
+            ) : viewMode === 'cards' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" style={{ gap: 'var(--aurora-density-grid-gap)' }}>
+                {visibleSlice.map((bm, i) => (
+                  <DraggableBookmark key={bm.id} bookmark={bm} index={virtual.startIndex + i} allBookmarks={filtered} collectionId={currentCollectionId}>
+                    <BookmarkCard
+                      bookmark={bm}
+                      orderedIds={orderedIds}
+                      visibility={DEFAULT_VISIBILITY}
+                    />
+                  </DraggableBookmark>
+                ))}
+              </div>
+            ) : viewMode === 'eagle-eye' ? (
+              <EagleEyeGrid
+                bookmarks={visibleSlice}
                 orderedIds={orderedIds}
+                thumbSize={thumbSize}
+                collectionId={currentCollectionId}
               />
-            </DraggableBookmark>
-          ))}
+            ) : viewMode === 'headlines' ? (
+              <div className="flex flex-col" style={{ gap: 'var(--aurora-density-gap)' }}>
+                {visibleSlice.map((bm, i) => (
+                  <DraggableBookmark key={bm.id} bookmark={bm} index={virtual.startIndex + i} allBookmarks={filtered} collectionId={currentCollectionId}>
+                    <HeadlineItem bookmark={bm} orderedIds={orderedIds} />
+                  </DraggableBookmark>
+                ))}
+              </div>
+            ) : viewMode === 'moodboard' ? (
+              <div className="columns-2 sm:columns-3 lg:columns-4 gap-3 space-y-3">
+                {visibleSlice.map((bm, i) => (
+                  <DraggableBookmark key={bm.id} bookmark={bm} index={virtual.startIndex + i} allBookmarks={filtered} collectionId={currentCollectionId}>
+                    <MoodboardItem bookmark={bm} orderedIds={orderedIds} />
+                  </DraggableBookmark>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
-      ) : viewMode === 'cards' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3" style={{ gap: 'var(--aurora-density-grid-gap)' }}>
-          {filtered.map((bm, i) => (
-            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
-              <BookmarkCard
-                bookmark={bm}
-                orderedIds={orderedIds}
-                visibility={DEFAULT_VISIBILITY}
-              />
-            </DraggableBookmark>
-          ))}
-        </div>
-      ) : viewMode === 'eagle-eye' ? (
-        <EagleEyeGrid
-          bookmarks={filtered}
-          orderedIds={orderedIds}
-          thumbSize={thumbSize}
-          collectionId={currentCollectionId}
-        />
-      ) : viewMode === 'headlines' ? (
-        <div className="flex flex-col" style={{ gap: 'var(--aurora-density-gap)' }}>
-          {filtered.map((bm, i) => (
-            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
-              <HeadlineItem bookmark={bm} orderedIds={orderedIds} />
-            </DraggableBookmark>
-          ))}
-        </div>
-      ) : viewMode === 'moodboard' ? (
-        <div className="columns-2 sm:columns-3 lg:columns-4 gap-3 space-y-3">
-          {filtered.map((bm, i) => (
-            <DraggableBookmark key={bm.id} bookmark={bm} index={i} allBookmarks={filtered} collectionId={currentCollectionId}>
-              <MoodboardItem bookmark={bm} orderedIds={orderedIds} />
-            </DraggableBookmark>
-          ))}
-        </div>
-      ) : null}
+      )}
 
       {/* Batch toolbar */}
       <BatchToolbar />

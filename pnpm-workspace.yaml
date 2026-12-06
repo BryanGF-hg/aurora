@@ -2,5 +2,6 @@ packages:
   - 'apps/*'
   - 'packages/*'
 allowBuilds:
+  better-sqlite3: set this to true or false
   esbuild: set this to true or false
   pnpm: set this to true or false
