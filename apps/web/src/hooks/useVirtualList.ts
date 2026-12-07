@@ -104,11 +104,12 @@ export function useVirtualList({
     };
   }, [containerRef]);
 
-  // Reset scroll to top when item count changes drastically (new collection)
+  // Reset scroll to top whenever the item count changes (navigation switch)
   const prevCount = useRef(itemCount);
   useEffect(() => {
-    if (Math.abs(itemCount - prevCount.current) > 50) {
+    if (itemCount !== prevCount.current) {
       containerRef.current?.scrollTo({ top: 0 });
+      setScrollTop(0);
     }
     prevCount.current = itemCount;
   }, [itemCount, containerRef]);

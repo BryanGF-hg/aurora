@@ -1,10 +1,13 @@
 // ═══════════════════════════════════════════════════════════════
 // Aurora — Tag Store (Zustand)
+// Computes tag usage counts dynamically from the *tagIds
+// MultiEntry index — no stale denormalized counters.
 // ═══════════════════════════════════════════════════════════════
 
 import { create } from 'zustand';
 import type { Tag, CreateInput } from '@/types';
 import { tagRepository } from '@/database';
+import { db } from '@/database/db';
 
 interface TagState {
   tags: Tag[];
@@ -26,6 +29,25 @@ export const useTagStore = create<TagState>((set, get) => ({
   loadTags: async () => {
     set({ isLoading: true });
     const tags = await tagRepository.getAll();
+
+    // Compute real usage counts dynamically from bookmarks' tagIds
+    // MultiEntry index — always accurate, never drifts.
+    const counts = await Promise.all(
+      tags.map(async (tag) => {
+        const count = await db.bookmarks
+          .where('tagIds')
+          .equals(tag.id)
+          .count();
+        return { id: tag.id, count };
+      }),
+    );
+    const countMap = new Map(counts.map((c) => [c.id, c.count]));
+
+    // Patch usageCount with the live value
+    for (const tag of tags) {
+      tag.usageCount = countMap.get(tag.id) ?? 0;
+    }
+
     tags.sort((a, b) => b.usageCount - a.usageCount);
     set({ tags, isLoading: false });
   },

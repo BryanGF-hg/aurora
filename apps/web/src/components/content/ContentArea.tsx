@@ -200,11 +200,10 @@ function BookmarkCard({
   };
 
   const sideThumb = showCover && coverPosition !== 'top' && (
-    <img
+    <LazyImage
       src={bookmark.coverUrl}
       alt=""
       draggable={false}
-      loading="lazy"
       className="w-16 h-16 rounded-md object-cover shrink-0"
       onError={(e) => handleCoverError(e, bookmark)}
     />
@@ -235,11 +234,10 @@ function BookmarkCard({
       {...longPress}
     >
       {showCover && coverPosition === 'top' && (
-        <img
+        <LazyImage
           src={bookmark.coverUrl}
           alt=""
           draggable={false}
-          loading="lazy"
           className="w-full h-32 rounded-md object-cover mb-2"
           onError={(e) => handleCoverError(e, bookmark)}
         />
@@ -501,11 +499,10 @@ function EagleEyeItem({
         }}
       >
         {bookmark.coverUrl ? (
-          <img
+          <LazyImage
             src={bookmark.coverUrl}
             alt=""
             draggable={false}
-            loading="lazy"
             className="w-full h-full object-cover"
             onError={(e) => handleCoverError(e, bookmark)}
           />
@@ -629,11 +626,10 @@ function MoodboardItem({ bookmark, orderedIds }: { bookmark: Bookmark; orderedId
         }}
       >
         {bookmark.coverUrl ? (
-          <img
+          <LazyImage
             src={bookmark.coverUrl}
             alt=""
             draggable={false}
-            loading="lazy"
             className="w-full h-full object-cover"
             onError={(e) => handleCoverError(e, bookmark)}
           />
@@ -812,6 +808,12 @@ export function ContentArea() {
 
   // ── Virtual scrolling ──────────────────────────────────────
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Reset scroll position on every navigation change (fixes Unsorted/view switch bug)
+  const navKey = currentNav.type + ('id' in currentNav ? (currentNav as any).id : '');
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [navKey, viewMode]);
 
   // Estimated item heights per view mode (px)
   const estimatedItemHeight = useMemo(() => {

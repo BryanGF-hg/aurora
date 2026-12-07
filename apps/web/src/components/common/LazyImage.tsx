@@ -19,6 +19,8 @@ interface LazyImageProps {
   isObjectUrl?: boolean;
   /** Callback when image errors */
   onError?: (e: SyntheticEvent<HTMLImageElement>) => void;
+  /** Prevent browser-native drag of the image */
+  draggable?: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export const LazyImage = memo(function LazyImage({
   fallbackSrc,
   isObjectUrl = false,
   onError,
+  draggable,
 }: LazyImageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -127,6 +130,7 @@ export const LazyImage = memo(function LazyImage({
           loading="lazy"
           decoding="async"
           className="w-full h-full object-cover"
+          draggable={draggable}
           onLoad={handleLoad}
           onError={handleError}
           style={{ opacity: loaded ? 1 : 0, transition: 'opacity 150ms ease-in' }}

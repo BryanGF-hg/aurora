@@ -106,6 +106,7 @@ export const useBookmarkStore = create<BookmarkState>((set, get) => ({
       const filters = await navToFilters(target);
       const bookmarks = await bookmarkRepository.getFiltered(filters);
       set({ bookmarks, isLoading: false });
+      get().refreshCounts();
     } catch (err) {
       set({ error: (err as Error).message, isLoading: false });
     }
