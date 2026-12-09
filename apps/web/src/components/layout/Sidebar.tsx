@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { BookmarkType } from '@/types';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useUIStore } from '@/stores/ui-store';
 import { useBookmarkStore } from '@/stores/bookmark-store';
 import { useCollectionStore } from '@/stores/collection-store';
@@ -48,6 +49,41 @@ import type { NavigationTarget, Bookmark as BookmarkEntity } from '@/types';
 import type { DragEvent } from 'react';
 import { GripVertical } from 'lucide-react';
 import clsx from 'clsx';
+
+// ── Dropdown section component ────────────────────────────────
+interface DropdownSectionProps {
+  label: string;
+  collapsed: boolean;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}
+
+function DropdownSection({ label, collapsed, children, defaultOpen = true }: DropdownSectionProps) {
+  const [open, setOpen] = useState(defaultOpen);
+
+  if (collapsed) {
+    return <div className="pt-3 pb-1 w-8 h-px mx-auto bg-aurora-border" />;
+  }
+
+  return (
+    <div className="pt-3 pb-1">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between px-2 cursor-pointer group"
+      >
+        <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
+          {label}
+        </span>
+        <span className="p-0.5 rounded transition-transform duration-150 text-aurora-text-muted group-hover:text-aurora-text">
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </span>
+      </button>
+      {open && <div className="mt-1">{children}</div>}
+    </div>
+  );
+}
 
 // ── Nav item component ───────────────────────────────────────
 interface NavItemProps {
@@ -385,60 +421,41 @@ export function Sidebar() {
           />
         </div>
 
-        {/* Collections divider */}
-        <div className="pt-3 pb-1">
-          {!collapsed && (
-            <div className="flex items-center justify-between px-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
-                Collections
-              </span>
-              <button
-                className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
-                aria-label="New collection"
-                onClick={handleNewCollection}
-              >
-                <Plus size={14} className="text-aurora-text-muted" />
-              </button>
-            </div>
-          )}
-          {collapsed && <div className="w-8 h-px mx-auto bg-aurora-border" />}
-        </div>
-
-        {/* Collections tree */}
-        <div className="space-y-0.5">
-          {collectionTree.length > 0 ? (
-            collectionTree.map((node) => (
-              <CollectionItem key={node.id} node={node} collapsed={collapsed} siblings={collectionTree} />
-            ))
-          ) : (
-            !collapsed && (
+        {/* Collections section (collapsible) */}
+        <DropdownSection label="Collections" collapsed={collapsed}>
+          <div className="flex items-center justify-end px-2 mb-1">
+            <button
+              className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
+              aria-label="New collection"
+              onClick={handleNewCollection}
+            >
+              <Plus size={14} className="text-aurora-text-muted" />
+            </button>
+          </div>
+          <div className="space-y-0.5">
+            {collectionTree.length > 0 ? (
+              collectionTree.map((node) => (
+                <CollectionItem key={node.id} node={node} collapsed={collapsed} siblings={collectionTree} />
+              ))
+            ) : (
               <p className="px-3 py-2 text-xs text-aurora-text-muted">
                 No collections yet
               </p>
-            )
-          )}
-        </div>
+            )}
+          </div>
+        </DropdownSection>
 
-        {/* Tags section */}
-        <div className="pt-3 pb-1">
-          {!collapsed && (
-            <div className="flex items-center justify-between px-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
-                Tags
-              </span>
-              <button
-                className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
-                aria-label="Manage tags"
-                onClick={() => window.dispatchEvent(new CustomEvent('aurora:open-tags'))}
-              >
-                <Tags size={14} className="text-aurora-text-muted" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Tags cloud */}
-        {!collapsed && (
+        {/* Tags section (collapsible) */}
+        <DropdownSection label="Tags" collapsed={collapsed}>
+          <div className="flex items-center justify-end px-2 mb-1">
+            <button
+              className="p-0.5 rounded hover:bg-aurora-surface-hover transition-colors duration-120"
+              aria-label="Manage tags"
+              onClick={() => window.dispatchEvent(new CustomEvent('aurora:open-tags'))}
+            >
+              <Tags size={14} className="text-aurora-text-muted" />
+            </button>
+          </div>
           <div className="flex flex-wrap gap-1 px-2">
             {tags.slice(0, 12).map((tag) => (
               <button
@@ -457,47 +474,39 @@ export function Sidebar() {
               </button>
             ))}
           </div>
-        )}
+        </DropdownSection>
 
-        {/* Filter by type */}
-        <div className="pt-3 pb-1">
-          {!collapsed && (
-            <div className="px-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-aurora-text-muted">
-                Filter by type
-              </span>
-            </div>
-          )}
-          {collapsed && <div className="w-8 h-px mx-auto bg-aurora-border" />}
-        </div>
-        <div className="space-y-0.5">
-          {([
-            { bType: 'link' as BookmarkType, label: 'Links', icon: Globe },
-            { bType: 'note' as BookmarkType, label: 'Notes', icon: StickyNote },
-            { bType: 'image' as BookmarkType, label: 'Images', icon: Image },
-            { bType: 'video' as BookmarkType, label: 'Videos', icon: Video },
-            { bType: 'pdf' as BookmarkType, label: 'PDFs', icon: FileText },
-            { bType: 'file' as BookmarkType, label: 'Files', icon: File },
-          ]).map((item) => (
+        {/* Filter by type section (collapsible) */}
+        <DropdownSection label="Filter by type" collapsed={collapsed}>
+          <div className="space-y-0.5">
+            {([
+              { bType: 'link' as BookmarkType, label: 'Links', icon: Globe },
+              { bType: 'note' as BookmarkType, label: 'Notes', icon: StickyNote },
+              { bType: 'image' as BookmarkType, label: 'Images', icon: Image },
+              { bType: 'video' as BookmarkType, label: 'Videos', icon: Video },
+              { bType: 'pdf' as BookmarkType, label: 'PDFs', icon: FileText },
+              { bType: 'file' as BookmarkType, label: 'Files', icon: File },
+            ]).map((item) => (
+              <NavItem
+                key={item.bType}
+                id={`type-${item.bType}`}
+                label={item.label}
+                icon={item.icon}
+                collapsed={collapsed}
+                active={currentNav.type === 'bookmarkType' && currentNav.bookmarkType === item.bType}
+                onClick={() => navigateTo({ type: 'bookmarkType', bookmarkType: item.bType })}
+              />
+            ))}
             <NavItem
-              key={item.bType}
-              id={`type-${item.bType}`}
-              label={item.label}
-              icon={item.icon}
+              id="no-tags"
+              label="Without tags"
+              icon={Tags}
               collapsed={collapsed}
-              active={currentNav.type === 'bookmarkType' && currentNav.bookmarkType === item.bType}
-              onClick={() => navigateTo({ type: 'bookmarkType', bookmarkType: item.bType })}
+              active={currentNav.type === 'noTags'}
+              onClick={() => navigateTo({ type: 'noTags' })}
             />
-          ))}
-          <NavItem
-            id="no-tags"
-            label="Without tags"
-            icon={Tags}
-            collapsed={collapsed}
-            active={currentNav.type === 'noTags'}
-            onClick={() => navigateTo({ type: 'noTags' })}
-          />
-        </div>
+          </div>
+        </DropdownSection>
       </nav>
 
       {/* Account badge (if configured) */}

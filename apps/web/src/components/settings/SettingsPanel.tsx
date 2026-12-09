@@ -248,7 +248,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       <div
         className="relative flex flex-col md:flex-row
           w-full h-full md:w-[90%] md:max-w-[720px] md:h-auto md:max-h-[80vh]
-          md:mx-auto md:my-auto md:rounded-xl md:border overflow-hidden"
+          md:mx-auto md:my-auto md:rounded-xl md:border overflow-hidden min-h-0"
         style={{
           backgroundColor: 'var(--aurora-bg)',
           borderColor: 'var(--aurora-border)',
@@ -256,7 +256,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       >
         {/* Sidebar nav */}
         <nav
-          className="w-full md:w-48 shrink-0 border-b md:border-b-0 md:border-r p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible"
+          className="w-full md:w-48 shrink-0 border-b md:border-b-0 md:border-r p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-x-visible md:overflow-y-auto"
           style={{ borderColor: 'var(--aurora-border)' }}
         >
           <div className="hidden md:flex items-center justify-between px-2 py-2 mb-1">
@@ -309,7 +309,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         </nav>
 
         {/* Content area */}
-        <div className="flex-1 overflow-y-auto aurora-scrollable p-4 md:p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto aurora-scrollable p-4 md:p-6">
           {/* Section header */}
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-base font-semibold text-aurora-text capitalize">
@@ -337,7 +337,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             )}
           </div>
 
-          <div className="divide-y" style={{ borderColor: 'var(--aurora-border)' }}>
+          <div className="divide-y pb-6" style={{ borderColor: 'var(--aurora-border)' }}>
             {/* ── Appearance ─────────────────────────── */}
             {activeSection === 'appearance' && (
               <>
